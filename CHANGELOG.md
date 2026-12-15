@@ -7,6 +7,8 @@
   above the input footer from the cache file, with colors and wrapping. `uninstall-ui` removes it,
   `FREEHAND_STATUSLINE_UI=0` disables it, and `display.ui` / `display.uiMaxLines` control it.
   New commands: `install-ui`, `uninstall-ui`, `ui-status`; `status` shows the bridge state.
+  Per-session ANSI cache files (`sessions/<id>.ansi`) let the footer show the right session when
+  several Freehand windows are open.
 
 ## Unreleased
 

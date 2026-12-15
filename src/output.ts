@@ -185,6 +185,8 @@ export function writeCache(
   if (safe) {
     const sdir = path.join(dir, "sessions");
     atomicWrite(path.join(sdir, `${safe}.txt`), plain);
+    atomicWrite(path.join(sdir, `${safe}.ansi`), ansi);
+    atomicWrite(path.join(sdir, `${safe}.one.txt`), (plainLines[0] ?? "") + "\n");
     files.push(path.join(sdir, `${safe}.txt`));
   }
   return files;

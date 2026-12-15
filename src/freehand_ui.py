@@ -31,7 +31,7 @@ IMPORT_BLOCK = '''
 _fhs_cache = {"key": None, "frags": []}
 
 
-def _fhs_status_fragments(width):
+def _fhs_status_fragments(width, session=None):
     """Status line rendered by freehand-statusline hooks, as prompt_toolkit fragments."""
     import json as _json, os as _os, time as _time
     if _os.environ.get("FREEHAND_STATUSLINE_UI", "1") == "0":
@@ -39,6 +39,10 @@ def _fhs_status_fragments(width):
     _cfg_home = _os.environ.get("XDG_CONFIG_HOME") or _os.path.join(_os.path.expanduser("~"), ".config")
     _cache_home = _os.environ.get("XDG_CACHE_HOME") or _os.path.join(_os.path.expanduser("~"), ".cache")
     _file = _os.path.join(_cache_home, "freehand-statusline", "latest.ansi")
+    if session:
+        _own = _os.path.join(_cache_home, "freehand-statusline", "sessions", _os.path.basename(str(session)) + ".ansi")
+        if _os.path.exists(_own):
+            _file = _own
     _settings = _os.path.join(_cfg_home, "freehand-statusline", "settings.json")
     try:
         _sst = _os.stat(_settings)
@@ -51,7 +55,7 @@ def _fhs_status_fragments(width):
         return []
     if _time.time() - _st.st_mtime > 86400:
         return []
-    _key = (_st.st_mtime_ns, _st.st_size, _s_key, width)
+    _key = (_st.st_mtime_ns, _st.st_size, _s_key, width, _file)
     if _fhs_cache["key"] == _key:
         return _fhs_cache["frags"]
     _max_lines = 0
@@ -89,7 +93,7 @@ def _fhs_status_fragments(width):
 '''
 
 WINDOW_BLOCK = '''            # >>> freehand-statusline-ui-window >>>
-            Window(FormattedTextControl(lambda: _fhs_status_fragments(self._width())), dont_extend_height=True, wrap_lines=True),
+            Window(FormattedTextControl(lambda: _fhs_status_fragments(self._width(), getattr(getattr(self.host, "dir", None), "name", None))), dont_extend_height=True, wrap_lines=True),
             # <<< freehand-statusline-ui-window <<<
 '''
 
