@@ -1,0 +1,345 @@
+#!/usr/bin/env bun
+// freehand-statusline CLI. `hook` is the hot path invoked by Freehand hooks; the rest
+// manage configuration and delivery.
+
+import * as fs from "node:fs";
+import * as path from "node:path";
+import {
+  APP_NAME,
+  cacheDir,
+  ccstatuslineConfigPath,
+  defaultSettings,
+  loadSettings,
+  ownConfigPath,
+  saveSettings,
+} from "./config.ts";
+import { hookMain, parseEvent, runHook } from "./hook.ts";
+import {
+  doctorChecks,
+  installFreehandHook,
+  statusReport,
+  uninstallFreehandHook,
+  type InstallMethod,
+} from "./install.ts";
+import { sampleStatusData, readFreehandSession, latestSession } from "./freehand.ts";
+import { renderAllLines } from "./renderer.ts";
+import { readCached, writeTerminalTitle } from "./output.ts";
+import { getWidget, widgetTypes } from "./widgets/index.ts";
+import { clearHookState } from "./state.ts";
+import { runTui } from "./tui.ts";
+import type { RenderContext } from "./types.ts";
+
+const VERSION = "0.1.0";
+
+function out(text = ""): void {
+  process.stdout.write(text + "\n");
+}
+
+function err(text = ""): void {
+  process.stderr.write(text + "\n");
+}
+
+function printVersion(): void {
+  out(VERSION);
+}
+
+function usage(): void {
+  out(`freehand-statusline ${VERSION} — a customizable status line for Freehand (ccstatusline-style)
+
+Usage:
+  freehand-statusline                      open the configuration TUI (same as tui)
+  freehand-statusline hook                 run as a Freehand hook (reads the event JSON on stdin)
+  freehand-statusline tui                  open the configuration TUI
+  freehand-statusline install [options]    wire the hooks into ~/.freehand/config.json
+  freehand-statusline uninstall            remove the hooks from ~/.freehand/config.json
+  freehand-statusline status               show hook + config status and the latest cached line
+  freehand-statusline doctor               check the installation and environment
+  freehand-statusline preview [--line N]   render a preview with sample data (no session needed)
+  freehand-statusline render [--json]      render the latest live session once
+  freehand-statusline show                 print the cached status line from the last hook run
+  freehand-statusline widgets              list available widget types
+  freehand-statusline config [get|path|reset|import-ccstatusline]
+
+Options:
+  --config <path>     use another settings.json
+  --method <m>        install method: auto (bunx), pinned (global bun), path (absolute bun entry)
+  --events <a,b>      hook events to install (default: on_session_start,post_bash,post_turn)
+  --no-detached       run the hook inline instead of backgrounding it
+  --with-tmux         enable tmux user-option updates
+  --rewrite-config    overwrite own settings.json even if it exists
+  --dry-run           for install: show what would change
+  --version, -v       print the version
+  --help, -h          this help`);
+}
+
+function argValue(args: string[], flag: string): string | undefined {
+  const i = args.indexOf(flag);
+  if (i >= 0 && i + 1 < args.length) return args[i + 1];
+  const prefix = flag + "=";
+  const eq = args.find((a) => a.startsWith(prefix));
+  return eq ? eq.slice(prefix.length) : undefined;
+}
+
+function hasFlag(args: string[], flag: string): boolean {
+  return args.includes(flag);
+}
+
+function cmdHook(args: string[]): number {
+  return hookMain(argValue(args, "--config"));
+}
+
+function cmdInstall(args: string[]): number {
+  const method = (argValue(args, "--method") as InstallMethod) || "auto";
+  const eventsRaw = argValue(args, "--events");
+  const events = eventsRaw ? eventsRaw.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
+  const res = installFreehandHook({
+    method,
+    events,
+    detached: !hasFlag(args, "--no-detached"),
+    dryRun: hasFlag(args, "--dry-run"),
+    config: argValue(args, "--config"),
+    withTmux: hasFlag(args, "--with-tmux"),
+    rewriteConfig: hasFlag(args, "--rewrite-config"),
+  });
+  if (!res.ok) {
+    err("install failed:");
+    for (const m of res.messages) err(`  ${m}`);
+    return 1;
+  }
+  out(`freehand-statusline ${hasFlag(args, "--dry-run") ? "(dry run) " : ""}installed as a Freehand hook.`);
+  for (const m of res.messages) out(`  ${m}`);
+  if (res.changed.length > 0) out(`  updated: ${res.changed.join(", ")}`);
+  out("");
+  out("Next: start (or restart) Freehand, then send a message.");
+  out("Status appears in the Freehand terminal's title. See the README for a tmux status-bar snippet.");
+  return 0;
+}
+
+function cmdUninstall(): number {
+  const res = uninstallFreehandHook();
+  for (const m of res.messages) out(m);
+  return res.ok ? 0 : 1;
+}
+
+function cmdStatus(args: string[]): number {
+  const r = statusReport();
+  out(`freehand-statusline ${VERSION}`);
+  out(`  hook installed : ${r.installed ? `yes (${r.events.join(", ")})` : "no"}`);
+  if (r.hookCommand) out(`  hook command   : ${r.hookCommand}`);
+  if (Object.keys(r.otherHooks).length > 0) {
+    out(`  other hooks    : ${Object.entries(r.otherHooks).map(([k, v]) => `${k}=${v}`).join(", ")}`);
+  }
+  out(`  freehand config: ${r.freehandConfig}${r.configExists ? "" : " (not created yet)"}`);
+  out(`  settings       : ${r.configSource}`);
+  out(`  cache dir      : ${r.cacheDir}`);
+  out(`  hook runs      : ${r.hookRuns}${r.lastRun ? ` (last ${r.lastRun})` : ""}`);
+  if (r.record) out(`  install record : ${r.record.method}, v${r.record.version}, ${r.record.installedAt}`);
+  const cached = readCached();
+  if (cached) {
+    out("");
+    out("Latest cached status line:");
+    for (const line of cached.text.trimEnd().split("\n")) out(`  ${line}`);
+  } else if (hasFlag(args, "--render")) {
+    const res = runHook({ input: JSON.stringify({ event: "manual" }), noOutput: true });
+    out("");
+    for (const line of res.lines) out(`  ${line}`);
+  }
+  return 0;
+}
+
+function cmdDoctor(): number {
+  const checks = doctorChecks();
+  out(`freehand-statusline ${VERSION} doctor`);
+  let failed = 0;
+  for (const c of checks) {
+    out(`  ${c.ok ? "✓" : "✗"} ${c.name.padEnd(20)} ${c.detail}`);
+    if (!c.ok) failed++;
+  }
+  out("");
+  out(failed === 0 ? "All checks passed." : `${failed} check(s) need attention.`);
+  return 0;
+}
+
+function previewContextFor(opts: { session?: string; cwd?: string; width?: number }): { context: RenderContext; title?: string } {
+  if (opts.session) {
+    const s = readFreehandSession(opts.session, { event: "preview", cwd: opts.cwd });
+    return {
+      context: { data: s.data, terminalWidth: opts.width || 100, isPreview: false, gitCacheTtlSeconds: 5, freehand: s.extras },
+      title: s.extras.title,
+    };
+  }
+  const data = sampleStatusData(opts.cwd ? { cwd: opts.cwd, workspace: { current_dir: opts.cwd, project_dir: opts.cwd } } : {});
+  return {
+    context: { data, terminalWidth: opts.width || 100, isPreview: true, gitCacheTtlSeconds: 0, freehand: data.freehand },
+  };
+}
+
+function cmdPreview(args: string[]): number {
+  const loaded = loadSettings(argValue(args, "--config"));
+  const width = Number(argValue(args, "--width")) || 100;
+  const session = argValue(args, "--session");
+  const { context } = previewContextFor({ session, width });
+  context.gitCacheTtlSeconds = loaded.settings.gitCacheTtlSeconds;
+  const res = renderAllLines(loaded.settings, context);
+  out(`# ${APP_NAME} preview (${session ? `session ${session}` : "sample data"}, width ${width})`);
+  for (const line of res.lines) out(line);
+  out("");
+  out("Plain:");
+  for (const line of res.plainLines) out(`  ${line}`);
+  return 0;
+}
+
+function cmdRender(args: string[]): number {
+  const loaded = loadSettings(argValue(args, "--config"));
+  const session = argValue(args, "--session") || latestSession(argValue(args, "--cwd"));
+  if (!session) {
+    err("No Freehand session found.");
+    return 1;
+  }
+  const s = readFreehandSession(session);
+  const context: RenderContext = {
+    data: s.data,
+    terminalWidth: process.stdout.columns || Number(argValue(args, "--width")) || 100,
+    isPreview: false,
+    gitCacheTtlSeconds: loaded.settings.gitCacheTtlSeconds,
+    freehand: s.extras,
+  };
+  const res = renderAllLines(loaded.settings, context);
+  if (hasFlag(args, "--json")) {
+    out(JSON.stringify({ session, lines: res.plainLines, ansiLines: res.lines }, null, 2));
+  } else {
+    for (const line of res.lines) out(line);
+  }
+  return 0;
+}
+
+function cmdShow(args: string[]): number {
+  const cached = readCached();
+  if (!cached) {
+    err("No cached status line yet. Send a message in Freehand, or run `freehand-statusline render`.");
+    return 1;
+  }
+  const lines = hasFlag(args, "--ansi")
+    ? (cached.json as any)?.ansiLines ?? cached.text.trimEnd().split("\n")
+    : cached.text.trimEnd().split("\n");
+  for (const line of lines) out(hasFlag(args, "--one") ? line : line);
+  return 0;
+}
+
+function cmdWidgets(args: string[]): number {
+  if (hasFlag(args, "--json")) {
+    const list = widgetTypes().map((t) => {
+      const w = getWidget(t)!;
+      return { type: w.type, name: w.displayName, category: w.category, description: w.description, defaultColor: w.defaultColor };
+    });
+    out(JSON.stringify(list, null, 2));
+    return 0;
+  }
+  const byCat = new Map<string, string[]>();
+  for (const t of widgetTypes()) {
+    const w = getWidget(t)!;
+    if (!byCat.has(w.category)) byCat.set(w.category, []);
+    byCat.get(w.category)!.push(`${t} (${w.displayName})`);
+  }
+  for (const [cat, items] of byCat) {
+    out(`${cat}:`);
+    for (const i of items) out(`  ${i}`);
+  }
+  return 0;
+}
+
+function cmdConfig(args: string[]): number {
+  const sub = args[0] || "path";
+  if (sub === "path") {
+    out(ownConfigPath());
+    return 0;
+  }
+  if (sub === "get") {
+    const loaded = loadSettings();
+    out(JSON.stringify(loaded.settings, null, 2));
+    return 0;
+  }
+  if (sub === "reset") {
+    saveSettings(defaultSettings());
+    out(`Wrote default settings to ${ownConfigPath()}`);
+    return 0;
+  }
+  if (sub === "import-ccstatusline") {
+    const p = ccstatuslineConfigPath();
+    if (!fs.existsSync(p)) {
+      err(`No ccstatusline settings at ${p}`);
+      return 1;
+    }
+    const loaded = loadSettings(p);
+    loaded.settings.source = undefined;
+    saveSettings(loaded.settings);
+    out(`Imported ${p} into ${ownConfigPath()}`);
+    return 0;
+  }
+  if (sub === "clear-cache") {
+    try {
+      fs.rmSync(cacheDir(), { recursive: true, force: true });
+      clearHookState();
+      out(`Cleared ${cacheDir()}`);
+    } catch (e) {
+      err(`clear failed: ${e}`);
+      return 1;
+    }
+    return 0;
+  }
+  err(`Unknown config command: ${sub}`);
+  return 1;
+}
+
+export function main(argv: string[]): number {
+  const args = argv.slice(2);
+  if (args.length === 0) {
+    if (!process.stdin.isTTY) return hookMain();
+    return runTui();
+  }
+  const cmd = args[0]!;
+  if (cmd === "--version" || cmd === "-v" || cmd === "version") {
+    printVersion();
+    return 0;
+  }
+  if (cmd === "--help" || cmd === "-h" || cmd === "help") {
+    usage();
+    return 0;
+  }
+  switch (cmd) {
+    case "hook":
+      return cmdHook(args);
+    case "install":
+      return cmdInstall(args);
+    case "uninstall":
+    case "remove":
+      return cmdUninstall();
+    case "status":
+      return cmdStatus(args);
+    case "doctor":
+      return cmdDoctor();
+    case "preview":
+    case "test":
+      return cmdPreview(args);
+    case "render":
+      return cmdRender(args);
+    case "show":
+      return cmdShow(args);
+    case "widgets":
+    case "list":
+      return cmdWidgets(args);
+    case "config":
+      return cmdConfig(args.slice(1));
+    case "tui":
+    case "configure":
+      return runTui(argValue(args, "--config"));
+    default:
+      err(`Unknown command: ${cmd}`);
+      usage();
+      return 1;
+  }
+}
+
+if (import.meta.main) {
+  process.exitCode = main(process.argv);
+}

@@ -1,0 +1,455 @@
+// Install / uninstall freehand-statusline as Freehand hooks in ~/.freehand/config.json.
+// Never touches other settings or unrelated hooks.
+
+import { execFileSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { APP_NAME, cacheDir, freehandHome, loadSettings, ownConfigPath, saveSettings, defaultSettings, configExists } from "./config.ts";
+import { readHookState } from "./state.ts";
+import { findFreehandTty } from "./output.ts";
+
+export const MANAGED_EVENTS = ["on_session_start", "post_bash", "post_turn"] as const;
+export type ManagedEvent = (typeof MANAGED_EVENTS)[number];
+const MARKER = "freehand-statusline";
+const PKG = "freehand-statusline@latest";
+
+export type InstallMethod = "auto" | "pinned" | "path" | "copy";
+
+export interface InstallRecord {
+  method: InstallMethod;
+  command: string;
+  hookCommand: string;
+  events: string[];
+  detached: boolean;
+  installedAt: string;
+  version: string;
+}
+
+export function installRecordPath(): string {
+  return path.join(path.dirname(ownConfigPath()), "install.json");
+}
+
+export function localInstallDir(): string {
+  const dataHome = process.env.XDG_DATA_HOME || path.join(process.env.HOME || "/tmp", ".local", "share");
+  return path.join(dataHome, "freehand-statusline");
+}
+
+function packageRoot(): string {
+  return path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+}
+
+function isEphemeralPath(p: string): boolean {
+  const home = process.env.HOME || "";
+  return (
+    p.includes("/.bun/install/cache") ||
+    p.includes("/node_modules/.cache/") ||
+    p.includes("/.npm/_npx") ||
+    p.startsWith("/tmp/") ||
+    (home !== "" && p.startsWith(path.join(home, ".cache")) && p.includes("bunx"))
+  );
+}
+
+/** Choose the install method when the user asked for "auto". */
+export function resolveMethod(requested: InstallMethod): InstallMethod {
+  if (requested !== "auto") return requested;
+  const root = packageRoot();
+  if (isEphemeralPath(root)) return "copy";
+  return "auto";
+}
+
+export function freehandConfigPath(): string {
+  return path.join(freehandHome(), "config.json");
+}
+
+export function readInstallRecord(): InstallRecord | null {
+  try {
+    return JSON.parse(fs.readFileSync(installRecordPath(), "utf-8")) as InstallRecord;
+  } catch {
+    return null;
+  }
+}
+
+function writeInstallRecord(rec: InstallRecord): void {
+  const p = installRecordPath();
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  const tmp = `${p}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(rec, null, 2) + "\n", "utf-8");
+  fs.renameSync(tmp, p);
+}
+
+export function packageVersion(): string {
+  try {
+    const pkgPath = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "package.json");
+    return JSON.parse(fs.readFileSync(pkgPath, "utf-8")).version || "0.0.0";
+  } catch {
+    return "0.0.0";
+  }
+}
+
+function cliEntryPath(): string {
+  return path.resolve(path.dirname(new URL(import.meta.url).pathname), "cli.ts");
+}
+
+/** The command that invokes this package's hook, as written into Freehand's config. */
+export function installCommand(method: InstallMethod): string {
+  if (method === "copy") {
+    const bun = process.env.BUN_PATH || "bun";
+    const bundled = path.join(localInstallDir(), "hook.js");
+    return `${bun} ${shellQuote(bundled)} hook`;
+  }
+  if (method === "path") {
+    const entry = cliEntryPath();
+    const bun = process.env.BUN_PATH || "bun";
+    return `${bun} ${shellQuote(entry)} hook`;
+  }
+  if (method === "pinned") {
+    return "freehand-statusline hook";
+  }
+  return `bunx -y ${PKG} hook`;
+}
+
+function shellQuote(s: string): string {
+  if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(s)) return s;
+  return `'${s.replace(/'/g, `'\\''`)}'`;
+}
+
+/** Wrap the command so Freehand's hook runner returns at once and never waits on bunx/bun startup. */
+export function wrapperCommand(command: string, detached: boolean): string {
+  if (!detached) return command;
+  return `sh -c 'd=$(mktemp "\${TMPDIR:-/tmp}/fhs.XXXXXX") && cat > "$d" && { (${command.replace(/'/g, `'\\''`)} < "$d" >/dev/null 2>&1; rm -f "$d") & }'`;
+}
+
+export function isManagedHook(entry: unknown): boolean {
+  const cmd = typeof entry === "string" ? entry : entry && typeof entry === "object" ? String((entry as any).command ?? "") : "";
+  return cmd.includes(MARKER);
+}
+
+function readFreehandConfigRaw(): { data: Record<string, any>; error?: string; exists: boolean } {
+  const p = freehandConfigPath();
+  try {
+    const raw = fs.readFileSync(p, "utf-8");
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      return { data: {}, error: `${p} must contain a JSON object`, exists: true };
+    }
+    return { data, exists: true };
+  } catch (err: any) {
+    if (err?.code === "ENOENT") return { data: {}, exists: false };
+    return { data: {}, error: `${p} is not valid JSON (${err?.message ?? err}); left unchanged`, exists: true };
+  }
+}
+
+function writeFreehandConfig(data: Record<string, any>): void {
+  const p = freehandConfigPath();
+  fs.mkdirSync(path.dirname(p), { recursive: true, mode: 0o700 });
+  let mode = 0o600;
+  try {
+    mode = fs.statSync(p).mode & 0o777;
+  } catch {
+    // new file
+  }
+  const tmp = `${p}.${process.pid}.${Math.random().toString(36).slice(2, 6)}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 1) + "\n", { encoding: "utf-8", mode });
+  fs.renameSync(tmp, p);
+  try {
+    fs.chmodSync(p, mode);
+  } catch {
+    // best effort
+  }
+}
+
+/** Copy the runtime (and a bundled hook.js when bun is available) to the local data dir. */
+function copyRuntimeToLocal(messages: string[]): boolean {
+  const root = packageRoot();
+  const dest = localInstallDir();
+  try {
+    fs.mkdirSync(dest, { recursive: true });
+    // Copy sources and package metadata.
+    const srcDest = path.join(dest, "src");
+    fs.rmSync(srcDest, { recursive: true, force: true });
+    fs.cpSync(path.join(root, "src"), srcDest, { recursive: true });
+    for (const f of ["package.json", "tsconfig.json", "LICENSE"]) {
+      const from = path.join(root, f);
+      if (fs.existsSync(from)) fs.copyFileSync(from, path.join(dest, f));
+    }
+    // Try to prebundle for fast startup.
+    try {
+      execFileSync("bun", ["build", path.join(root, "src", "cli.ts"), "--target=bun", "--outfile", path.join(dest, "hook.js")], {
+        stdio: "ignore",
+        timeout: 30000,
+      });
+      messages.push(`Copied freehand-statusline to ${dest} and bundled hook.js.`);
+    } catch {
+      messages.push(`Copied freehand-statusline to ${dest} (bundle step skipped).`);
+    }
+    return true;
+  } catch (err) {
+    messages.push(`copy failed: ${err instanceof Error ? err.message : String(err)}`);
+    return false;
+  }
+}
+
+export interface InstallOptions {
+  method?: InstallMethod;
+  events?: string[];
+  detached?: boolean;
+  dryRun?: boolean;
+  config?: string;
+  withTmux?: boolean;
+  rewriteConfig?: boolean;
+}
+
+export interface InstallOutcome {
+  ok: boolean;
+  configPath: string;
+  hookCommand: string;
+  events: string[];
+  changed: string[];
+  messages: string[];
+}
+
+export function installFreehandHook(opts: InstallOptions = {}): InstallOutcome {
+  const method: InstallMethod = resolveMethod(opts.method ?? "auto");
+  const events = (opts.events && opts.events.length > 0 ? opts.events : [...MANAGED_EVENTS]).filter((e) =>
+    ["on_session_start", "pre_bash", "post_bash", "post_turn"].includes(e),
+  );
+  const detached = opts.detached ?? true;
+  const command = installCommand(method);
+  const hookCommand = wrapperCommand(command, detached);
+  const messages: string[] = [];
+  const changed: string[] = [];
+
+  if (method === "copy" && !opts.dryRun) {
+    const copied = copyRuntimeToLocal(messages);
+    if (!copied) {
+      return { ok: false, configPath: freehandConfigPath(), hookCommand, events, changed, messages: [...messages, "Could not copy the runtime to " + localInstallDir()] };
+    }
+  }
+  if (method === "pinned" && !opts.dryRun) {
+    try {
+      execFileSync("bun", ["add", "-g", "freehand-statusline@latest"], { stdio: "ignore", timeout: 120000 });
+      messages.push("Installed freehand-statusline globally with bun.");
+    } catch {
+      messages.push("Global install with bun failed; the pinned command may not resolve until `bun add -g freehand-statusline` succeeds.");
+    }
+  }
+
+  const raw = readFreehandConfigRaw();
+  if (raw.error) {
+    return { ok: false, configPath: freehandConfigPath(), hookCommand, events, changed, messages: [...messages, raw.error] };
+  }
+  const data = raw.data;
+  const hooks = data.hooks && typeof data.hooks === "object" && !Array.isArray(data.hooks) ? { ...(data.hooks as Record<string, unknown>) } : {};
+
+  for (const ev of events) {
+    const existing = hooks[ev];
+    const list = Array.isArray(existing) ? existing.slice() : existing === undefined ? [] : [existing];
+    const kept = list.filter((e) => !isManagedHook(e));
+    const entry = detached ? { command: hookCommand, timeout_s: 15 } : hookCommand;
+    kept.push(entry);
+    hooks[ev] = kept;
+    if (kept.length !== list.length || list.length === 0) changed.push(ev);
+  }
+  data.hooks = hooks;
+  if (!raw.exists) changed.push("config.json (created)");
+
+  if (!opts.dryRun) {
+    writeFreehandConfig(data);
+    writeInstallRecord({
+      method,
+      command,
+      hookCommand,
+      events,
+      detached,
+      installedAt: new Date().toISOString(),
+      version: packageVersion(),
+    });
+  }
+
+  // Ensure our own settings file exists, importing ccstatusline's if present.
+  if (!opts.dryRun) {
+    const loaded = loadSettings(opts.config);
+    if (opts.rewriteConfig || !configExists(opts.config)) {
+      saveSettings(loaded.settings, opts.config);
+      messages.push(
+        loaded.source === "ccstatusline"
+          ? `Imported your ccstatusline settings from ${loaded.path} into ${opts.config || ownConfigPath()}.`
+          : `Wrote default settings to ${opts.config || ownConfigPath()}.`,
+      );
+    }
+    if (opts.withTmux) {
+      const loaded2 = loadSettings(opts.config);
+      loaded2.settings.display.tmux = true;
+      saveSettings(loaded2.settings, opts.config);
+      messages.push("Enabled tmux option updates. Add the tmux snippet from the README to your status bar.");
+    }
+  }
+
+  messages.push(`Hook command: ${hookCommand}`);
+  messages.push(`Events: ${events.join(", ")}`);
+  messages.push(`Freehand config: ${freehandConfigPath()}`);
+  return { ok: true, configPath: freehandConfigPath(), hookCommand, events, changed, messages };
+}
+
+export function uninstallFreehandHook(): { ok: boolean; messages: string[] } {
+  const messages: string[] = [];
+  const raw = readFreehandConfigRaw();
+  if (raw.error) return { ok: false, messages: [raw.error] };
+  if (!raw.exists) return { ok: true, messages: ["No Freehand config.json found; nothing to remove."] };
+  const data = raw.data;
+  if (data.hooks && typeof data.hooks === "object" && !Array.isArray(data.hooks)) {
+    const hooks = { ...(data.hooks as Record<string, unknown>) };
+    let removed = 0;
+    for (const ev of Object.keys(hooks)) {
+      const existing = hooks[ev];
+      const list = Array.isArray(existing) ? existing : existing === undefined ? [] : [existing];
+      const kept = list.filter((e) => {
+        if (isManagedHook(e)) {
+          removed++;
+          return false;
+        }
+        return true;
+      });
+      if (kept.length === 0) delete hooks[ev];
+      else hooks[ev] = kept;
+    }
+    if (Object.keys(hooks).length === 0) delete data.hooks;
+    else data.hooks = hooks;
+    writeFreehandConfig(data);
+    messages.push(removed > 0 ? `Removed ${removed} freehand-statusline hook(s).` : "No freehand-statusline hooks were configured.");
+  } else {
+    messages.push("No hooks in Freehand config; nothing to remove.");
+  }
+  try {
+    fs.unlinkSync(installRecordPath());
+  } catch {
+    // ignore
+  }
+  return { ok: true, messages };
+}
+
+export interface StatusReport {
+  installed: boolean;
+  hookCommand: string | null;
+  events: string[];
+  otherHooks: Record<string, number>;
+  configExists: boolean;
+  configSource: string;
+  cacheDir: string;
+  freehandConfig: string;
+  record: InstallRecord | null;
+  hookRuns: number;
+  lastRun: string | null;
+}
+
+export function isHookInstalled(): boolean {
+  const raw = readFreehandConfigRaw();
+  if (!raw.exists || raw.error) return false;
+  const hooks = raw.data.hooks as Record<string, unknown> | undefined;
+  if (!hooks || typeof hooks !== "object") return false;
+  for (const ev of Object.keys(hooks)) {
+    const existing = hooks[ev];
+    const list = Array.isArray(existing) ? existing : existing === undefined ? [] : [existing];
+    for (const e of list) {
+      if (isManagedHook(e) && (typeof e === "string" ? e.includes(" hook") : true)) return true;
+    }
+  }
+  return false;
+}
+
+export function statusReport(): StatusReport {
+  const raw = readFreehandConfigRaw();
+  const hooks = (raw.data.hooks as Record<string, unknown> | undefined) ?? {};
+  let hookCommand: string | null = null;
+  let installed = false;
+  const events: string[] = [];
+  const otherHooks: Record<string, number> = {};
+  for (const ev of Object.keys(hooks)) {
+    const existing = hooks[ev];
+    const list = Array.isArray(existing) ? existing : existing === undefined ? [] : [existing];
+    let others = 0;
+    for (const e of list) {
+      if (isManagedHook(e)) {
+        installed = true;
+        events.push(ev);
+        const cmd = typeof e === "string" ? e : (e as any).command;
+        if (!hookCommand) hookCommand = String(cmd ?? "");
+      } else others++;
+    }
+    if (others > 0) otherHooks[ev] = others;
+  }
+  const loaded = loadSettings();
+  const state = readHookState();
+  const last = state?.last;
+  return {
+    installed,
+    hookCommand,
+    events,
+    otherHooks,
+    configExists: raw.exists && !raw.error,
+    configSource: loaded.source === "default" ? "defaults" : loaded.path,
+    cacheDir: cacheDir(),
+    freehandConfig: freehandConfigPath(),
+    record: readInstallRecord(),
+    hookRuns: state?.count ?? 0,
+    lastRun: last ? new Date(last.updatedAt).toISOString() : null,
+  };
+}
+
+export interface DoctorCheck {
+  name: string;
+  ok: boolean;
+  detail: string;
+}
+
+export function doctorChecks(): DoctorCheck[] {
+  const checks: DoctorCheck[] = [];
+  const fhHome = freehandHome();
+  checks.push({ name: "freehand home", ok: fs.existsSync(fhHome), detail: fhHome });
+  const raw = readFreehandConfigRaw();
+  checks.push({
+    name: "freehand config.json",
+    ok: !raw.error,
+    detail: raw.error || (raw.exists ? freehandConfigPath() : `${freehandConfigPath()} (missing until first run)`),
+  });
+  const st = statusReport();
+  checks.push({
+    name: "hook installed",
+    ok: st.installed,
+    detail: st.installed ? `${st.events.join(", ")} — ${st.hookCommand}` : "run `freehand-statusline install`",
+  });
+  const loaded = loadSettings();
+  checks.push({
+    name: "statusline settings",
+    ok: !loaded.error,
+    detail: loaded.error ? `${loaded.path}: ${loaded.error}` : `${loaded.path} (source: ${loaded.source})`,
+  });
+  checks.push({ name: "own config path", ok: true, detail: ownConfigPath() });
+  let cacheOk = false;
+  try {
+    fs.mkdirSync(cacheDir(), { recursive: true });
+    fs.accessSync(cacheDir(), fs.constants.W_OK);
+    cacheOk = true;
+  } catch {
+    cacheOk = false;
+  }
+  checks.push({ name: "cache writable", ok: cacheOk, detail: cacheDir() });
+  const tty = findFreehandTty();
+  checks.push({
+    name: "terminal for title",
+    ok: tty !== null || process.stdout.isTTY,
+    detail: tty || (process.stdout.isTTY ? "stdout is a tty" : "no Freehand tty found (run inside freehand)"),
+  });
+  try {
+    execFileSync("bunx", ["--version"], { stdio: "ignore", timeout: 5000 });
+    checks.push({ name: "bunx", ok: true, detail: "available" });
+  } catch {
+    checks.push({ name: "bunx", ok: true, detail: "not found (pinned install may still work)" });
+  }
+  checks.push({
+    name: "hook runs",
+    ok: st.hookRuns > 0,
+    detail: st.hookRuns > 0 ? `${st.hookRuns} run(s), last ${st.lastRun}` : "no hook runs recorded yet",
+  });
+  return checks;
+}

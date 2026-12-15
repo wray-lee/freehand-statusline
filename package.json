@@ -1,0 +1,46 @@
+{
+  "name": "freehand-statusline",
+  "version": "0.1.0",
+  "description": "A customizable ccstatusline-style status line for Freehand, installed as a hook with one bunx command.",
+  "type": "module",
+  "bin": {
+    "freehand-statusline": "./src/cli.ts",
+    "fhs": "./src/cli.ts"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE",
+    "assets"
+  ],
+  "scripts": {
+    "start": "bun run src/cli.ts",
+    "test": "bun test",
+    "typecheck": "bun run tsc --noEmit",
+    "preview": "bun run src/cli.ts preview",
+    "build": "bun build src/cli.ts --target=bun --outfile=dist/freehand-statusline.js"
+  },
+  "keywords": [
+    "freehand",
+    "statusline",
+    "status-line",
+    "ccstatusline",
+    "cli",
+    "terminal",
+    "bun",
+    "hook"
+  ],
+  "license": "MIT",
+  "author": "shannonsosa2413",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shannonsosa2413/freehand-statusline.git"
+  },
+  "homepage": "https://github.com/shannonsosa2413/freehand-statusline#readme",
+  "bugs": {
+    "url": "https://github.com/shannonsosa2413/freehand-statusline/issues"
+  },
+  "engines": {
+    "bun": ">=1.1.0"
+  }
+}

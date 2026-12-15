@@ -1,0 +1,272 @@
+<div align="center">
+
+# freehand-statusline
+
+**A customizable, [ccstatusline](https://github.com/sirmalloc/ccstatusline)-style status line for [Freehand](https://github.com/freehand-ai/freehand)**
+
+Model · thinking effort · context window · cache hit rate · git branch · session clock — delivered by a Freehand **hook**, configured with a TUI, installed with **one `bunx` command**.
+
+```bash
+bunx -y github:shannonsosa2413/freehand-statusline install
+```
+
+![preview](assets/preview.svg)
+
+```text
+Model: minmax | Thinking: high
+Ctx: 264.1k | Ctx(u) Used: 33.0% | Out: 282.3k | Cache Hit (session): 99.8%
+/mnt/d/Projects/tmp | ⎇ main | (+42,-10)
+Session: 38m
+```
+
+</div>
+
+---
+
+## Why a hook?
+
+Freehand (`freehand 0.1.5`) has no external `statusLine.command` like Claude Code. It does have
+[hooks](https://github.com/freehand-ai/freehand): commands listed under `"hooks"` in
+`~/.freehand/config.json` that Freehand runs on lifecycle events, receiving a JSON event on stdin.
+
+`freehand-statusline` installs itself as hooks on `on_session_start`, `post_bash` and `post_turn`.
+On every event it reads the live session (`~/.freehand/sessions/<id>/.state/meta.json`,
+`session.json`, `config.json`, `log/journal.jsonl`), renders your configured widgets, and publishes
+the result where you can see it:
+
+| Channel | What it shows | How |
+| --- | --- | --- |
+| **Terminal title** (default) | up to 4 compact lines joined with `·` | OSC 2 written to the Freehand process's tty |
+| **tmux status bar** (opt-in) | 1–3 lines or everything joined | `tmux set-option @freehand_statusline*` |
+| **Cache files** (default) | full ANSI + plain lines | `~/.cache/freehand-statusline/latest.{txt,ansi,json}` |
+
+> A hook's own stdout is captured by Freehand and discarded, so the title, tmux options and cache
+> files are the channels that actually reach the screen. `freehand-statusline show` prints the
+> latest line, and `freehand-statusline preview` renders one without a session.
+
+## Quick start
+
+```bash
+# 1. Install the hooks into ~/.freehand/config.json (and copy the runtime locally)
+bunx -y github:shannonsosa2413/freehand-statusline install
+
+# 2. Restart Freehand and send a message — the terminal title updates after each tool call and turn.
+
+# 3. Optional: configure with the TUI (live preview, widgets, colors, powerline)
+bunx -y github:shannonsosa2413/freehand-statusline
+```
+
+From a git checkout:
+
+```bash
+git clone https://github.com/shannonsosa2413/freehand-statusline
+cd freehand-statusline
+bun install        # no dependencies; just ensures bun is used
+bun run src/cli.ts install --method path   # hook points at this checkout
+bun run src/cli.ts                           # open the TUI
+```
+
+## What gets installed
+
+`freehand-statusline install` is careful: it only touches the `hooks` key of
+`~/.freehand/config.json` and leaves everything else (model, providers, MCP servers, your other
+hooks) exactly as it was. The hook entry is a small POSIX `sh` wrapper that returns in ~5 ms
+(Freehand waits for the hook process itself), reads the event into a temp file, and runs the
+renderer in the background:
+
+```sh
+sh -c 'd=$(mktemp "${TMPDIR:-/tmp}/fhs.XXXXXX") && cat > "$d" && { (bun ~/.local/share/freehand-statusline/hook.js hook < "$d" >/dev/null 2>&1; rm -f "$d") & }'
+```
+
+When invoked via `bunx`/`npx` from an ephemeral cache, the installer copies the runtime
+(`src/` + a pre-bundled `hook.js`) to `~/.local/share/freehand-statusline`, so later hook runs
+never need the network or a package manager.
+
+### Install methods
+
+| `--method` | Hook command | Use when |
+| --- | --- | --- |
+| `auto` (default) | local copy for bunx/npx, otherwise `bunx -y freehand-statusline@latest hook` | Usually right |
+| `copy` | `bun ~/.local/share/freehand-statusline/hook.js hook` | Always local, zero network |
+| `path` | `bun /abs/path/to/cli.ts hook` | Developing from a checkout |
+| `pinned` | `freehand-statusline hook` | Installed globally with `bun add -g freehand-statusline` |
+
+Other options: `--events on_session_start,post_bash,post_turn`, `--no-detached`,
+`--with-tmux`, `--rewrite-config`, `--dry-run`, `--config <path>`.
+
+## tmux status bar
+
+tmux reads user options. Add this to `~/.tmux.conf` and reload (`tmux source-file ~/.tmux.conf`):
+
+```tmux
+set -g status-interval 2
+# One-line title on the right (plain text, refreshed by the hook)
+set -g status-right "#{@freehand_statusline}"
+# Or a second line above the status bar
+# set -g status 2
+# set -g status-format[0] "#[align=left]#{@freehand_statusline}"
+```
+
+Enable the option updates with `freehand-statusline install --with-tmux` (or the TUI's
+**Display output** screen). Options written on every hook run:
+
+- `@freehand_statusline` — line 1
+- `@freehand_statusline_2`, `@freehand_statusline_3` — lines 2 and 3
+- `@freehand_statusline_all` — all lines joined with ` | `
+
+Then set the tmux title directly too, if you like:
+
+```tmux
+set -g set-titles on
+set -g set-titles-string "#{@freehand_statusline}"
+```
+
+## Widgets
+
+Every ccstatusline widget that maps to Freehand data is supported with the same names, defaults
+and output formats, plus Freehand-specific widgets.
+
+| Category | Widgets |
+| --- | --- |
+| **Core** | `model`, `thinking-effort`, `output-style`, `version` |
+| **Context** | `context-length`, `context-window`, `context-percentage`, `context-percentage-usable`, `context-bar`, `compaction-counter` |
+| **Tokens / Cache** | `tokens-input`, `tokens-output`, `tokens-cached`, `tokens-total`, `cache-hit-rate`, `cache-read`, `cache-write`, `input-speed`, `output-speed`, `total-speed` |
+| **Freehand** | `freehand-status`, `freehand-provider`, `freehand-session`, `freehand-turns`, `freehand-tools`, `freehand-last-tool`, `freehand-speed`, `freehand-tokens-session`, `session-name`, `session-clock`, `session-cost`, `session-status` |
+| **Git** | `git-branch`, `git-changes`, `git-insertions`, `git-deletions`, `git-staged-files`, `git-unstaged-files`, `git-untracked-files`, `git-clean-status`, `git-root-dir`, `git-status`, `git-staged`, `git-unstaged`, `git-untracked`, `git-ahead-behind`, `git-conflicts`, `git-sha`, `git-origin-owner`, `git-origin-repo`, `git-origin-owner-repo`, `git-is-fork`, `git-worktree-mode` |
+| **Environment** | `current-working-dir`, `terminal-width`, `free-memory`, `hostname`, `shell` |
+| **Custom** | `custom-text`, `custom-symbol`, `custom-command`, `link` |
+| **Layout** | `separator`, `flex-separator` |
+
+Run `freehand-statusline widgets` for the full list with descriptions.
+
+### Freehand-specific widgets
+
+| Type | Default output | Notes |
+| --- | --- | --- |
+| `freehand-status` | `Status: running` | `idle`, `running`, `replied`, … |
+| `freehand-provider` | `Provider: openai-chat · api_key` | provider and auth mode |
+| `freehand-session` | `Session ID: 20261215-140843-1501e3` | short session id |
+| `freehand-turns` | `Turns: 18 turns (42 calls)` | turns + model calls |
+| `freehand-tools` | `Tools: 76` | bash/tool calls |
+| `freehand-last-tool` | `Last: bun test ✓` | last command + exit code |
+| `freehand-speed` | `Speed: 62 tok/s` | last call throughput |
+| `freehand-tokens-session` | `Tokens: 152.0k in / 3.4k out` | from session meta |
+
+`session-name` shows the title Freehand gave the session; `session-cost` uses Freehand's
+`cost_usd` (hidden when the model has no known price).
+
+## Configuration
+
+Settings live at `~/.config/freehand-statusline/settings.json` in the same v3 schema as
+ccstatusline (`lines`, `flexMode`, `compactThreshold`, `colorLevel`, `defaultSeparator`,
+`defaultPadding`, `defaultPaddingSide`, `inheritSeparatorColors`, `globalBold`,
+`minimalistMode`, `gitCacheTtlSeconds`, `powerline`, widget fields `color`, `backgroundColor`,
+`bold`, `dim`, `rawValue`, `merge`, `character`, `customText`, `customCommand`, `metadata`).
+Truecolor and the gradient presets (`morning`, `vice`, `passion`, `tokyonight`, …) work the
+same way.
+
+### Zero-config migration from ccstatusline
+
+If `~/.config/freehand-statusline/settings.json` does not exist and
+`~/.config/ccstatusline/settings.json` does, freehand-statusline **uses the ccstatusline file
+directly**, so your current status line just works. Running `install` imports it into
+freehand-statusline's own file (change it later without affecting Claude Code):
+
+```bash
+freehand-statusline config import-ccstatusline
+```
+
+Only the parts that exist in both tools render; ccstatusline-only widgets (Anthropic usage
+windows, PR/CI status, voice, output style) are hidden rather than shown as errors.
+
+A freehand-statusline file adds one extra block:
+
+```json
+{
+  "display": {
+    "title": true,
+    "titleAllLines": true,
+    "titleMaxWidth": 180,
+    "tmux": false,
+    "cache": true
+  }
+}
+```
+
+### Interactive TUI
+
+`freehand-statusline` (no arguments) opens a ccstatusline-style TUI:
+
+- **Edit status lines** — add/remove/reorder lines and widgets, searchable widget picker
+- **Widget editor** — color, background, bold, dim, raw value, merge, glyph, custom text,
+  custom command, metadata JSON
+- **Global settings** — separator, padding, padding side, color level, gradients, minimalist mode,
+  powerline (themes, separators, start/end caps, auto-align)
+- **Display output** — title, tmux, cache, title width, git cache TTL
+- **Live preview** — four sample lines update as you type; saved with `s` on every change
+- **Hook install/uninstall** — from the main menu
+
+Keyboard: `↑↓`/`j`/`k` move · `←→` cycle values · `Enter` open/toggle · `a` add · `d` delete ·
+`Esc` back · `q` quit.
+
+### Command reference
+
+```
+freehand-statusline                      open the configuration TUI
+freehand-statusline hook                 run as a hook (JSON event on stdin)
+freehand-statusline install [options]    wire hooks into ~/.freehand/config.json
+freehand-statusline uninstall            remove them
+freehand-statusline status               hook/config state + latest cached line
+freehand-statusline doctor               environment and installation checks
+freehand-statusline preview [--line N]   render sample data
+freehand-statusline render [--json]      render the latest live session once
+freehand-statusline show [--ansi]        print the cached line from the last hook run
+freehand-statusline widgets [--json]     list widget types
+freehand-statusline config path|get|reset|import-ccstatusline|clear-cache
+```
+
+## How the status is computed
+
+| Field | Source |
+| --- | --- |
+| model, effort, context window | session `config.json` |
+| context tokens, session tokens, cost, turns, tools | `.state/meta.json` |
+| cache read/write, last model call, last command/exit code, compactions | `log/journal.jsonl` |
+| session title | `session.json` |
+| cwd, project | event payload, `session.json` |
+| git branch/changes/status | cached `git --no-optional-locks` calls (`gitCacheTtlSeconds`) |
+
+Freehand reports `input_tokens` **including** cached tokens, so cache hit rate is
+`cached / (cached + cache_write + uncached)`. Context length is the last request's input tokens
+(input + cache), matching Freehand's own status line.
+
+## Development
+
+```bash
+bun test            # unit tests
+bun run typecheck   # tsc --noEmit (needs typescript)
+bun run src/cli.ts preview
+bun run src/cli.ts install --method path --dry-run
+```
+
+Zero runtime dependencies. Source layout:
+
+```
+src/
+  cli.ts        argument parsing and commands
+  hook.ts       hook entry (stdin JSON -> session -> render -> deliver)
+  freehand.ts   session reader + sample data
+  config.ts     ccstatusline-compatible settings, fallback, atomic save
+  renderer.ts   lines, separators, padding, flex, truncation, powerline
+  output.ts     OSC 2 title, tmux options, cache files
+  install.ts    ~/.freehand/config.json hook management, doctor
+  tui.ts        interactive configuration TUI
+  metrics.ts    context/token/cache math
+  git.ts        cached git queries
+  widgets/      widget implementations and registry
+  utils/        ANSI width/truncation, colors and gradients
+```
+
+## License
+
+MIT
