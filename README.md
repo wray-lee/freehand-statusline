@@ -193,7 +193,9 @@ same way.
 3. **Pick another file:** `--config /path/to/settings.json` on any command (or set
    `FREEHAND_STATUSLINE_CONFIG`).
 
-The schema is ccstatusline v3: `lines`, per-widget `color` / `backgroundColor` / `bold` / `dim` /
+The schema is ccstatusline v3 (v4 exports from ccstatusline 2.2.x are also accepted on import,
+including `terminalWidthCacheTtlSeconds` / `customCommandCacheTtlSeconds` and
+`metadata.hide = "merge-target-hidden"`): `lines`, per-widget `color` / `backgroundColor` / `bold` / `dim` /
 `rawValue` / `merge` / `character` / `metadata`, `defaultSeparator`, `defaultPadding`,
 `defaultPaddingSide`, `inheritSeparatorColors`, `flexMode`, `compactThreshold`, `colorLevel`,
 `overrideForegroundColor`, `overrideBackgroundColor`, `globalBold`, `minimalistMode`,

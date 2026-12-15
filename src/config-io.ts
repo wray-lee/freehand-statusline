@@ -14,6 +14,10 @@ import type { Settings } from "./types.ts";
 
 export const IMPORT_EXCLUDED_KEYS = ["installation", "version", "updatemessage", "exportedBy", "source"];
 
+/** Newest config version we can read. ccstatusline 2.2.34 exports v4; its extra fields
+ * (cache TTLs, metadata.hide) are a superset of v3 and are tolerated/understood. */
+export const MAX_SUPPORTED_CONFIG_VERSION = 4;
+
 export function expandPath(p: string): string {
   if (!p) return p;
   if (p === "~") return os.homedir();
@@ -63,10 +67,10 @@ export function validateImportFile(filePath: string): ImportValidation {
   if (!isObj(parsed)) {
     return { status: "invalid", reason: "Config must be a JSON object" };
   }
-  if (typeof parsed.version === "number" && parsed.version > CURRENT_VERSION) {
+  if (typeof parsed.version === "number" && parsed.version > MAX_SUPPORTED_CONFIG_VERSION) {
     return {
       status: "invalid",
-      reason: `Config version ${parsed.version} is newer than supported version ${CURRENT_VERSION}`,
+      reason: `Config version ${parsed.version} is newer than supported version ${MAX_SUPPORTED_CONFIG_VERSION}`,
     };
   }
   if (parsed.lines !== undefined && !Array.isArray(parsed.lines)) {

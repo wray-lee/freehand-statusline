@@ -8,6 +8,9 @@
 - **Export / Import config**: export to JSON (with `exportedBy`), import from freehand-statusline or
   ccstatusline files, preview changed keys, then replace all or merge only supplied fields.
   CLI: `config export [file]`, `config import <file> [--merge]`.
+- **ccstatusline v4 config import**: accept version 4 files (ccstatusline 2.2.34 exports),
+  keep the v4 cache TTL fields on round-trip, honour `metadata.hide = "merge-target-hidden"` for
+  merged emoji prefixes, and map `claude-session-id` to Freehand's session id widget.
 - **Fix: hooks appearing not to work**: the detached hook wrapper now resolves Freehand's tty
   before backgrounding and passes it as `FREEHAND_STATUSLINE_TTY`, so the terminal title is written
   reliably; the title sequence also sets both OSC 2 and OSC 0.

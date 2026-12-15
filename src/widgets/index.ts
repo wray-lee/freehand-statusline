@@ -87,6 +87,8 @@ const ALIASES: Record<string, string> = {
   "context": "context-length",
   "cwd": "current-working-dir",
   "git-branch-name": "git-branch",
+  // ccstatusline session id widget: Freehand's own session id is the equivalent.
+  "claude-session-id": "freehand-session",
 };
 
 export function resolveWidgetType(type: string): string {

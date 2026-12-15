@@ -157,6 +157,9 @@ export function normalizeSettings(raw: unknown, source?: string): Settings {
   if (typeof raw.globalBold === "boolean") out.globalBold = raw.globalBold;
   if (typeof raw.minimalistMode === "boolean") out.minimalistMode = raw.minimalistMode;
   if (typeof raw.gitCacheTtlSeconds === "number") out.gitCacheTtlSeconds = raw.gitCacheTtlSeconds;
+  // ccstatusline v4 fields: keep them so an export round-trips.
+  if (typeof raw.terminalWidthCacheTtlSeconds === "number") out.terminalWidthCacheTtlSeconds = raw.terminalWidthCacheTtlSeconds;
+  if (typeof raw.customCommandCacheTtlSeconds === "number") out.customCommandCacheTtlSeconds = raw.customCommandCacheTtlSeconds;
   if (isObj(raw.powerline)) {
     const p = raw.powerline;
     out.powerline = {

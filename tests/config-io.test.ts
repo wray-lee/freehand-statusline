@@ -32,6 +32,44 @@ describe("config export/import", () => {
     expect(v.presentKeys).toContain("lines");
   });
 
+  test("validate accepts ccstatusline v4 exports (extra cache TTL fields, metadata.hide)", () => {
+    const file = path.join(tmp, "cc-v4.json");
+    fs.writeFileSync(file, JSON.stringify({
+      version: 4,
+      exportedBy: "2.2.34",
+      lines: [[
+        { id: "emo", type: "custom-text", customText: "🤖 ", merge: "no-padding", metadata: { hide: "merge-target-hidden" } },
+        { id: "1", type: "model", color: "brightCyan", rawValue: true },
+        { id: "2", type: "claude-session-id", rawValue: true, metadata: { hide: "no-data" } },
+      ]],
+      defaultSeparator: " │ ",
+      terminalWidthCacheTtlSeconds: 5,
+      customCommandCacheTtlSeconds: 0,
+      powerline: { enabled: false, separators: ["\ue0b0"] },
+    }));
+    const v = validateImportFile(file);
+    expect(v.status).toBe("valid");
+    expect((v.data as any).terminalWidthCacheTtlSeconds).toBe(5);
+    expect((v.data as any).customCommandCacheTtlSeconds).toBe(0);
+    expect(v.data!.lines[0]![1]!.color).toBe("brightCyan");
+  });
+
+  test("merge-target-hidden prefixes disappear when their target renders nothing", () => {
+    const { renderAllLines } = require("../src/renderer.ts");
+    const { sampleStatusData } = require("../src/freehand.ts");
+    const s = normalizeSettings({
+      lines: [[
+        { id: "emo", type: "custom-text", customText: "⏳ ", merge: "no-padding", metadata: { hide: "merge-target-hidden" } },
+        { id: "usage", type: "session-usage" },
+        { id: "m", type: "model", rawValue: true },
+      ]],
+      defaultSeparator: " | ",
+    });
+    const data = sampleStatusData();
+    const res = renderAllLines(s, { data, terminalWidth: 160, isPreview: false, gitCacheTtlSeconds: 0, freehand: data.freehand });
+    expect(res.plainLines[0]).toBe("gpt-6.1-sol");
+  });
+
   test("validate rejects garbage and newer versions", () => {
     const bad = path.join(tmp, "bad.json");
     fs.writeFileSync(bad, "{ nope");

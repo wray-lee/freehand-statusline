@@ -55,7 +55,7 @@ export function resolveEffectiveTerminalWidth(
 }
 
 export function preRenderLine(lineWidgets: WidgetItem[], settings: Settings, context: RenderContext): PreRenderedWidget[] {
-  return lineWidgets.map((item) => {
+  const out = lineWidgets.map((item) => {
     const type = resolveWidgetType(item.type);
     if (type === "separator" || type === "flex-separator") {
       return { content: "", plainLength: 0, widget: null };
@@ -72,6 +72,23 @@ export function preRenderLine(lineWidgets: WidgetItem[], settings: Settings, con
     }
     return { content, plainLength: getVisibleWidth(content), widget: impl };
   });
+  // ccstatusline v4: a merged prefix (`merge: no-padding`) marked `metadata.hide =
+  // "merge-target-hidden"` disappears when the widget it merges into renders nothing.
+  for (let i = 0; i < lineWidgets.length; i++) {
+    const item = lineWidgets[i]!;
+    if (item.metadata?.hide !== "merge-target-hidden" || !out[i]?.content) continue;
+    let target = -1;
+    for (let j = i + 1; j < lineWidgets.length; j++) {
+      const next = lineWidgets[j]!;
+      if (next.type === "separator" || next.type === "flex-separator") continue;
+      target = j;
+      break;
+    }
+    if (target < 0 || !out[target]?.content) {
+      out[i] = { ...out[i]!, content: "", plainLength: 0 };
+    }
+  }
+  return out;
 }
 
 function getItemColor(item: WidgetItem, impl: Widget | null): string {
