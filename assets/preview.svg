@@ -14,8 +14,8 @@
   </g>
   <rect x="12" y="200" width="876" height="78" rx="8" fill="#181825"/>
   <g font-family="Consolas, monospace" font-size="13" fill="#bac2de">
-    <text x="28" y="224" xml:space="preserve"><tspan fill="#a6e3a1">$</tspan> bunx -y github:shannonsosa2413/freehand-statusline install</text>
-    <text x="28" y="244" xml:space="preserve"><tspan fill="#a6e3a1">$</tspan> bunx -y github:shannonsosa2413/freehand-statusline      <tspan fill="#6c7086"># configuration TUI</tspan></text>
+    <text x="28" y="224" xml:space="preserve"><tspan fill="#a6e3a1">$</tspan> bunx -y github:wray-lee/freehand-statusline install</text>
+    <text x="28" y="244" xml:space="preserve"><tspan fill="#a6e3a1">$</tspan> bunx -y github:wray-lee/freehand-statusline      <tspan fill="#6c7086"># configuration TUI</tspan></text>
     <text x="28" y="264" xml:space="preserve"><tspan fill="#a6e3a1">$</tspan> freehand-statusline show       <tspan fill="#6c7086"># latest cached line</tspan></text>
   </g>
 </svg>
