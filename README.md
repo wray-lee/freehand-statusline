@@ -39,24 +39,40 @@ the result where you can see it:
 
 ## Quick start
 
+Just like ccstatusline, running the package with no arguments opens the configuration TUI:
+
 ```bash
-# 1. Install the hooks into ~/.freehand/config.json (and copy the runtime locally)
-bunx -y github:wray-lee/freehand-statusline install
-
-# 2. Restart Freehand and send a message — the terminal title updates after each tool call and turn.
-
-# 3. Optional: configure with the TUI (live preview, widgets, colors, powerline)
+# 1. Open the interactive configuration TUI
 bunx -y github:wray-lee/freehand-statusline
 ```
+
+The TUI shows a live preview at the top. Press **Enter** on **Install / reinstall Freehand hook**
+to write the hooks into `~/.freehand/config.json` (the runtime is copied to
+`~/.local/share/freehand-statusline`, so nothing else is fetched later). From the same TUI you can
+edit lines, widgets, colors, powerline and display output; every change is saved immediately.
+
+For scripts, CI or a plain non-interactive install:
+
+```bash
+# Install the hooks and copy the runtime, no questions asked
+bunx -y github:wray-lee/freehand-statusline install
+
+# Check what is wired up
+bunx -y github:wray-lee/freehand-statusline status
+bunx -y github:wray-lee/freehand-statusline doctor
+```
+
+Then restart Freehand and send a message — the terminal title updates after each tool call and
+turn.
 
 From a git checkout:
 
 ```bash
 git clone https://github.com/wray-lee/freehand-statusline
 cd freehand-statusline
-bun install        # no dependencies; just ensures bun is used
-bun run src/cli.ts install --method path   # hook points at this checkout
-bun run src/cli.ts                           # open the TUI
+bun install                                  # no dependencies; just ensures bun is used
+bun run src/cli.ts                            # open the TUI
+bun run src/cli.ts install --method path      # or wire the hooks at this checkout non-interactively
 ```
 
 ## What gets installed

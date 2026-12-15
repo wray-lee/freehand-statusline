@@ -316,7 +316,7 @@ class Tui {
       const idx = this.cursor;
       if (idx === 0) {
         const res = installFreehandHook({ config: this.configPath });
-        this.message = res.ok ? "Hook installed into ~/.freehand/config.json. Restart Freehand." : res.messages.join(" ");
+        this.message = res.ok ? `Hook installed into ${res.configPath}. Restart Freehand.` : res.messages.join(" ");
         this.cursor = 0;
       } else if (idx === 1) {
         const res = uninstallFreehandHook();
