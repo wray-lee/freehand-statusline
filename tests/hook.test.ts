@@ -7,26 +7,26 @@ import { titleText } from "../src/output.ts";
 import { DEFAULT_DISPLAY } from "../src/config.ts";
 
 let tmp: string;
-let oldHome: string | undefined;
-let oldFreehandHome: string | undefined;
-let oldFreehandSession: string | undefined;
+const saved: Record<string, string | undefined> = {};
+const ENV_KEYS = ["HOME", "FREEHAND_HOME", "FREEHAND_SESSION", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"];
 
 beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fhs-test-"));
-  oldHome = process.env.HOME;
-  oldFreehandHome = process.env.FREEHAND_HOME;
-  oldFreehandSession = process.env.FREEHAND_SESSION;
+  for (const k of ENV_KEYS) saved[k] = process.env[k];
   delete process.env.FREEHAND_SESSION;
   process.env.HOME = tmp;
   process.env.FREEHAND_HOME = path.join(tmp, ".freehand");
+  process.env.XDG_CONFIG_HOME = path.join(tmp, ".config");
+  process.env.XDG_CACHE_HOME = path.join(tmp, ".cache");
+  process.env.XDG_DATA_HOME = path.join(tmp, ".local", "share");
+  process.env.XDG_STATE_HOME = path.join(tmp, ".local", "state");
 });
 
 afterEach(() => {
-  process.env.HOME = oldHome;
-  if (oldFreehandHome === undefined) delete process.env.FREEHAND_HOME;
-  else process.env.FREEHAND_HOME = oldFreehandHome;
-  if (oldFreehandSession === undefined) delete process.env.FREEHAND_SESSION;
-  else process.env.FREEHAND_SESSION = oldFreehandSession;
+  for (const k of ENV_KEYS) {
+    if (saved[k] === undefined) delete process.env[k];
+    else process.env[k] = saved[k];
+  }
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
