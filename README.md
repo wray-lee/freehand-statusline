@@ -226,19 +226,25 @@ A freehand-statusline file adds one extra block:
 
 ### Interactive TUI
 
-`freehand-statusline` (no arguments) opens a ccstatusline-style TUI:
+`freehand-statusline` (no arguments) opens a ccstatusline-style TUI with a live preview at the top:
 
-- **Edit status lines** — add/remove/reorder lines and widgets, searchable widget picker
-- **Widget editor** — color, background, bold, dim, raw value, merge, glyph, custom text,
-  custom command, metadata JSON
-- **Global settings** — separator, padding, padding side, color level, gradients, minimalist mode,
-  powerline (themes, separators, start/end caps, auto-align)
-- **Display output** — title, tmux, cache, title width, git cache TTL
-- **Live preview** — four sample lines update as you type; saved with `s` on every change
-- **Hook install/uninstall** — from the main menu
+| Menu | What it does |
+| --- | --- |
+| **📝 Edit Lines** | Add/remove/reorder lines and widgets; searchable widget picker; per-widget editor for color, background, raw value, bold, dim, merge, glyph, custom text/symbol/command, timeout, max width, metadata JSON |
+| **🎨 Edit Colors** | Cycle the foreground of every widget across the line |
+| **⚡ Powerline Setup** | Enable powerline, pick a theme, separator, invert background, start/end caps, auto align, continue theme across lines |
+| **💻 Terminal Options** | Terminal title (OSC 2), all-lines title, title width, tmux user options, cache files, git cache TTL |
+| **🌐 Global Overrides** | Flex mode, compact threshold, color level, default separator/padding/side, inherit separator colors, global bold, minimalist mode, gradient foreground/background overrides |
+| **📤 Export Config** | Save your configuration to a JSON file (`~/freehand-statusline-config.json` by default) |
+| **📥 Import Config** | Load a JSON file (yours or a ccstatusline export), preview the changed keys, then **replace all** or **merge only the fields present** |
+| **📦 Install / 🔌 Uninstall** | Wire or remove the Freehand hooks from the main menu |
+| **💾 Save & Exit** | Writes the settings file; **❌ Exit without saving** leaves it untouched |
+
+Changes are held in memory (the header shows `● unsaved`), so **Save & Exit** commits them all at
+once, exactly like ccstatusline.
 
 Keyboard: `↑↓`/`j`/`k` move · `←→` cycle values · `Enter` open/toggle · `a` add · `d` delete ·
-`Esc` back · `q` quit.
+`Esc` back · `q` quit · `y`/`n` confirm.
 
 ### Command reference
 
@@ -253,7 +259,7 @@ freehand-statusline preview [--line N]   render sample data
 freehand-statusline render [--json]      render the latest live session once
 freehand-statusline show [--ansi]        print the cached line from the last hook run
 freehand-statusline widgets [--json]     list widget types
-freehand-statusline config path|get|reset|import-ccstatusline|clear-cache
+freehand-statusline config get|path|reset|export [file]|import <file> [--merge]|import-ccstatusline|clear-cache
 ```
 
 ## How the status is computed

@@ -29,6 +29,7 @@ import { readCached, writeTerminalTitle } from "./output.ts";
 import { getWidget, widgetTypes } from "./widgets/index.ts";
 import { clearHookState } from "./state.ts";
 import { runTui } from "./tui.ts";
+import { applyImport, exportConfig, validateImportFile } from "./config-io.ts";
 import type { RenderContext } from "./types.ts";
 
 const VERSION = packageVersion();
@@ -60,7 +61,7 @@ Usage:
   freehand-statusline render [--json]      render the latest live session once
   freehand-statusline show                 print the cached status line from the last hook run
   freehand-statusline widgets              list available widget types
-  freehand-statusline config [get|path|reset|import-ccstatusline]
+  freehand-statusline config get|path|reset|export [file]|import <file> [--merge]|import-ccstatusline|clear-cache
 
 Options:
   --config <path>     use another settings.json
@@ -377,6 +378,31 @@ function cmdConfig(args: string[]): number {
   if (sub === "reset") {
     saveSettings(defaultSettings());
     out(`Wrote default settings to ${ownConfigPath()}`);
+    return 0;
+  }
+  if (sub === "export") {
+    const target = args[1] || path.join(process.env.HOME || "", "freehand-statusline-config.json");
+    const loaded = loadSettings();
+    const file = exportConfig(loaded.settings, target, packageVersion());
+    out(`Exported configuration to ${file}`);
+    return 0;
+  }
+  if (sub === "import") {
+    const source = args[1];
+    if (!source) {
+      err("Usage: freehand-statusline config import <file> [--replace|--merge]");
+      return 1;
+    }
+    const v = validateImportFile(source);
+    if (v.status !== "valid" || !v.data) {
+      err(`Import failed: ${v.reason}`);
+      return 1;
+    }
+    const mode = args.includes("--merge") ? "merge" : args.includes("--replace") ? "replace" : "replace";
+    const current = loadSettings();
+    const next = applyImport(current.settings, v.data, mode, v.presentKeys);
+    saveSettings(next);
+    out(`Imported ${v.filePath} (${mode}) into ${ownConfigPath()}`);
     return 0;
   }
   if (sub === "import-ccstatusline") {

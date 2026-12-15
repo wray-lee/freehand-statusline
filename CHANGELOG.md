@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- **TUI redesign to match ccstatusline**: main menu with Edit Lines, Edit Colors, Powerline Setup,
+  Terminal Options, Global Overrides, Export Config, Import Config, Install/Uninstall and
+  Save & Exit. Changes are buffered until Save & Exit (`● unsaved` indicator).
+- **Export / Import config**: export to JSON (with `exportedBy`), import from freehand-statusline or
+  ccstatusline files, preview changed keys, then replace all or merge only supplied fields.
+  CLI: `config export [file]`, `config import <file> [--merge]`.
+- **Fix: hooks appearing not to work**: the detached hook wrapper now resolves Freehand's tty
+  before backgrounding and passes it as `FREEHAND_STATUSLINE_TTY`, so the terminal title is written
+  reliably; the title sequence also sets both OSC 2 and OSC 0.
+- **Fix: `install --method auto` from a checkout** now points the hook at the checkout (`path`)
+  instead of a non-existent npm `bunx freehand-statusline@latest`; bunx/npx caches still copy the
+  runtime locally.
+
 ## 0.1.0 — 2026-12-15
 
 First release.

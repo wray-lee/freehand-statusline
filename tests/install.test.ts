@@ -129,15 +129,17 @@ describe("installer", () => {
     expect(Object.keys(cfg.hooks)).toEqual(["post_turn"]);
   });
 
-  test("detached wrapper reads stdin before backgrounding", () => {
+  test("detached wrapper reads stdin before backgrounding and passes the tty", () => {
     const cmd = wrapperCommand("bun /x/cli.ts hook", true);
     expect(cmd).toContain("cat > \"$d\"");
-    expect(cmd).toContain("{ (bun /x/cli.ts hook < \"$d\"");
+    expect(cmd).toContain("FREEHAND_STATUSLINE_TTY");
+    expect(cmd).toContain("bun /x/cli.ts hook < \"$d\"");
     expect(cmd).toContain(") & }");
     expect(wrapperCommand("echo hi", false)).toBe("echo hi");
   });
 
-  test("auto resolves to copy for ephemeral package paths", () => {
-    expect(resolveMethod("auto")).toBe("auto"); // this checkout is not ephemeral
+  test("auto resolves to path from a checkout (copy only for ephemeral bunx caches)", () => {
+    expect(resolveMethod("auto")).toBe("path");
+    expect(resolveMethod("copy")).toBe("copy");
   });
 });

@@ -16,6 +16,7 @@ export interface OutputResult {
   titleWritten: boolean;
   tmuxUpdated: boolean;
   notes: string[];
+  tty?: string | null;
 }
 
 function atomicWrite(file: string, data: string): void {
@@ -30,6 +31,7 @@ function plainTitle(text: string): string {
   return getVisibleText(text)
     .replace(/[\x00-\x1f\x7f]/g, " ")
     .replace(/ +/g, " ")
+    .replace(/\]/g, ")")
     .trim();
 }
 
@@ -52,6 +54,24 @@ function truncatePlain(text: string, max: number): string {
   if (max <= 1) return text.slice(0, Math.max(0, max));
   if (text.length <= max) return text;
   return text.slice(0, max - 1) + "…";
+}
+
+/**
+ * The tty to write the terminal title to. The hook wrapper resolves it while it still
+ * has the Freehand process as its parent (a backgrounded hook is reparented to init,
+ * so walking the process tree later is unreliable) and passes FREEHAND_STATUSLINE_TTY.
+ */
+export function hookTtyPath(): string | null {
+  const env = process.env.FREEHAND_STATUSLINE_TTY;
+  if (env) {
+    try {
+      fs.accessSync(env, fs.constants.W_OK);
+      return env;
+    } catch {
+      // fall through to detection
+    }
+  }
+  return findFreehandTty();
 }
 
 /** Find the tty of the Freehand process that invoked this hook (walk up the process tree). */
@@ -93,9 +113,11 @@ export function findFreehandTty(): string | null {
 
 export function writeTerminalTitle(title: string, ttyPath?: string | null): boolean {
   if (!title) return false;
-  const seq = `\x1B]2;${title}\x07`;
+  const safe = plainTitle(title) || title;
+  // OSC 0 (icon + title) and OSC 2 (title) so terminals that only honour one still update.
+  const seq = `\x1B]2;${safe}\x07\x1B]0;${safe}\x07`;
   const targets: string[] = [];
-  const tty = ttyPath === undefined ? findFreehandTty() : ttyPath;
+  const tty = ttyPath === undefined ? hookTtyPath() : ttyPath;
   if (tty) targets.push(tty);
   // Fall back to our own stdout only when it is a terminal (e.g. invoked from a wrapper).
   if (targets.length === 0 && process.stdout.isTTY) {
@@ -186,6 +208,7 @@ export function deliver(
   }
   if (display.title) {
     const title = titleText(lines, plainLines, display, sessionTitle);
+    result.tty = ttyPath === undefined ? hookTtyPath() : ttyPath;
     result.titleWritten = writeTerminalTitle(title, ttyPath);
     if (!result.titleWritten) result.notes.push("title: no writable tty found");
   }

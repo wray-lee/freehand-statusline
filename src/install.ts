@@ -53,8 +53,10 @@ function isEphemeralPath(p: string): boolean {
 export function resolveMethod(requested: InstallMethod): InstallMethod {
   if (requested !== "auto") return requested;
   const root = packageRoot();
+  // Installed through bunx/npx: copy the runtime locally so the hook is self-contained.
   if (isEphemeralPath(root)) return "copy";
-  return "auto";
+  // Running from a checkout or a built bundle: point the hook at it.
+  return "path";
 }
 
 export function freehandConfigPath(): string {
@@ -116,7 +118,20 @@ function shellQuote(s: string): string {
 /** Wrap the command so Freehand's hook runner returns at once and never waits on bunx/bun startup. */
 export function wrapperCommand(command: string, detached: boolean): string {
   if (!detached) return command;
-  return `sh -c 'd=$(mktemp "\${TMPDIR:-/tmp}/fhs.XXXXXX") && cat > "$d" && { (${command.replace(/'/g, `'\\''`)} < "$d" >/dev/null 2>&1; rm -f "$d") & }'`;
+  // Resolve the Freehand process's tty while it is still an ancestor (a backgrounded hook is
+  // reparented to init, so the renderer cannot walk the process tree later). The hook reads it
+  // from FREEHAND_STATUSLINE_TTY. stdin is drained into a temp file before backgrounding, so
+  // Freehand's hook runner never waits on the renderer.
+  //
+  // Freehand runs hooks with `subprocess.run(command, shell=True)`, so the command is already
+  // a POSIX shell script: no extra `sh -c` layer (which would also match itself in /proc).
+  const ttyLookup =
+    'p=$$; i=0; t=; while [ "$i" -lt 8 ] && [ -n "$p" ] && [ "$p" -gt 1 ]; do ' +
+    'if tr "\\0" "\\n" < "/proc/$p/cmdline" 2>/dev/null | grep -qE "(^|/)freehand$"; then ' +
+    't=$(readlink "/proc/$p/fd/1" 2>/dev/null || readlink "/proc/$p/fd/0" 2>/dev/null); break; fi; ' +
+    'p=$(sed -n "s/^PPid:[[:space:]]*//p" "/proc/$p/status" 2>/dev/null); i=$((i + 1)); done; ' +
+    'case "$t" in /dev/pts/*|/dev/tty*) ;; *) t= ;; esac;';
+  return `d=$(mktemp "\${TMPDIR:-/tmp}/fhs.XXXXXX") && cat > "$d" && { ${ttyLookup} (FREEHAND_STATUSLINE_TTY="$t" ${command} < "$d" >/dev/null 2>&1; rm -f "$d") & }`;
 }
 
 export function isManagedHook(entry: unknown): boolean {
