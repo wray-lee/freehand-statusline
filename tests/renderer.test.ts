@@ -179,3 +179,20 @@ describe("config normalization", () => {
     expect(s.version).toBe(3);
   });
 });
+
+describe("ccstatusline config reuse", () => {
+  test("sandbox-status shows in preview and is hidden live (no Freehand sandbox)", () => {
+    const s = settingsWith([[{ id: "1", type: "sandbox-status" }]]);
+    expect(renderAllLines(s, ctx()).plainLines[0]).toBe("SB: ●");
+    expect(renderAllLines(s, liveCtx()).plainLines.length).toBe(0);
+  });
+  test("unknown ccstatusline-only widgets are hidden, not errors", () => {
+    const s = settingsWith([[
+      { id: "1", type: "model", rawValue: true },
+      { id: "2", type: "session-usage" },
+      { id: "3", type: "git-ci-status" },
+      { id: "4", type: "voice-status" },
+    ]]);
+    expect(renderAllLines(s, liveCtx()).plainLines[0]).toBe("gpt-6.1-sol");
+  });
+});

@@ -295,3 +295,41 @@ export const FreehandTokensTotalWidget: Widget = {
     return rawOrLabeled(item, "Tokens: ", `${formatTokens(fh.sessionInputTokens)} in / ${formatTokens(fh.sessionOutputTokens)} out`);
   },
 };
+
+const DOT_ON = "●";
+const DOT_OFF = "○";
+const LOCK_NERD = "\uf023";
+const UNLOCK_NERD = "\uf09c";
+
+function formatSandbox(enabled: boolean, format: string, nerdFont: boolean, rawValue: boolean): string {
+  const stateText = enabled ? "ON" : "OFF";
+  const glyph = nerdFont ? (enabled ? LOCK_NERD : UNLOCK_NERD) : enabled ? DOT_ON : DOT_OFF;
+  switch (format) {
+    case "glyph":
+      return rawValue ? glyph : `SB: ${glyph}`;
+    case "text":
+      return rawValue ? stateText : `SB: ${stateText}`;
+    case "word":
+      return rawValue ? stateText : `Sandbox: ${stateText}`;
+    default:
+      return rawValue ? glyph : `SB: ${glyph}`;
+  }
+}
+
+export const SandboxStatusWidget: Widget = {
+  type: "sandbox-status",
+  displayName: "Sandbox Status",
+  description: "Shows whether command sandboxing is enabled (Freehand runs unsandboxed)",
+  category: "Core",
+  defaultColor: "green",
+  supportsRawValue: true,
+  render(item, ctx) {
+    if (ctx.isPreview) {
+      const format = metaStr(item, "format") || "glyph";
+      return formatSandbox(true, format, metaStr(item, "nerdFont") === "true", Boolean(item.rawValue));
+    }
+    // Freehand does not sandbox commands (see freehand/runtime/shellenv.py); ccstatusline
+    // returns null when it has no sandbox config, so hide the widget the same way.
+    return null;
+  },
+};

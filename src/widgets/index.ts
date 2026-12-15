@@ -11,6 +11,7 @@ import * as env from "./env.ts";
 export const ALL_WIDGETS: Widget[] = [
   core.ModelWidget,
   core.ThinkingEffortWidget,
+  core.SandboxStatusWidget,
   core.OutputStyleWidget,
   core.FreehandStatusWidget,
   core.FreehandProviderWidget,

@@ -165,19 +165,41 @@ ccstatusline (`lines`, `flexMode`, `compactThreshold`, `colorLevel`, `defaultSep
 Truecolor and the gradient presets (`morning`, `vice`, `passion`, `tokyonight`, …) work the
 same way.
 
-### Zero-config migration from ccstatusline
+### Reusing your ccstatusline configuration
 
-If `~/.config/freehand-statusline/settings.json` does not exist and
-`~/.config/ccstatusline/settings.json` does, freehand-statusline **uses the ccstatusline file
-directly**, so your current status line just works. Running `install` imports it into
-freehand-statusline's own file (change it later without affecting Claude Code):
+**Yes — an existing ccstatusline setup works as-is.**
 
-```bash
-freehand-statusline config import-ccstatusline
-```
+1. **Automatic fallback (no copy):** if `~/.config/freehand-statusline/settings.json` does not
+   exist and `~/.config/ccstatusline/settings.json` does, freehand-statusline reads the
+   ccstatusline file directly on every run. Edit it in Claude Code's tool or hand-edit it — both
+   tools follow the same file.
+2. **Import (independent copy):** `freehand-statusline install` imports the ccstatusline file into
+   `~/.config/freehand-statusline/settings.json`, after which the two can diverge (Claude Code
+   keeps using its own file). Run it explicitly any time with:
 
-Only the parts that exist in both tools render; ccstatusline-only widgets (Anthropic usage
-windows, PR/CI status, voice, output style) are hidden rather than shown as errors.
+   ```bash
+   freehand-statusline config import-ccstatusline
+   ```
+
+3. **Pick another file:** `--config /path/to/settings.json` on any command (or set
+   `FREEHAND_STATUSLINE_CONFIG`).
+
+The schema is ccstatusline v3: `lines`, per-widget `color` / `backgroundColor` / `bold` / `dim` /
+`rawValue` / `merge` / `character` / `metadata`, `defaultSeparator`, `defaultPadding`,
+`defaultPaddingSide`, `inheritSeparatorColors`, `flexMode`, `compactThreshold`, `colorLevel`,
+`overrideForegroundColor`, `overrideBackgroundColor`, `globalBold`, `minimalistMode`,
+`gitCacheTtlSeconds`, `powerline` (themes, separators, invert, start/end caps, autoAlign,
+continueThemeAcrossLines) and gradient presets. Widgets that have a Freehand equivalent render
+with the same names, defaults, colors and output formats.
+
+ccstatusline-only widgets have no Freehand data, so they are **hidden** exactly as ccstatusline
+hides them when Claude Code sends no data — never as errors or placeholders:
+`session-usage`, `weekly-usage`, `weekly-sonnet-usage`, `weekly-opus-usage`, `fable-weekly-usage`,
+`block-timer`, `reset-timer`, `weekly-reset-timer`, `extra-usage-*`, `git-review` (PR/MR),
+`git-ci-status`, `voice-status`, `vim-mode`, `remote-control-status`, `claude-account-email`,
+`claude-session-id`, `skills`, `worktree-*`, `jj-*`, `cache-timer`, `sandbox-status` (Freehand does
+not sandbox commands; it shows in `preview` only). `output-style` maps to Freehand's
+interactive/headless mode.
 
 A freehand-statusline file adds one extra block:
 
