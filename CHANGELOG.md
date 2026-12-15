@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Status line inside Freehand's interactive UI**: `install` (and `install-ui`) adds a small,
+  syntax-checked, reversible block to Freehand's `tui.py` that renders the configured status line
+  above the input footer from the cache file, with colors and wrapping. `uninstall-ui` removes it,
+  `FREEHAND_STATUSLINE_UI=0` disables it, and `display.ui` / `display.uiMaxLines` control it.
+  New commands: `install-ui`, `uninstall-ui`, `ui-status`; `status` shows the bridge state.
+
+## Unreleased
+
 - **TUI redesign to match ccstatusline**: main menu with Edit Lines, Edit Colors, Powerline Setup,
   Terminal Options, Global Overrides, Export Config, Import Config, Install/Uninstall and
   Save & Exit. Changes are buffered until Save & Exit (`● unsaved` indicator).

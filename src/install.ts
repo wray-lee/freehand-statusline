@@ -204,6 +204,154 @@ function copyRuntimeToLocal(messages: string[]): boolean {
   }
 }
 
+export interface UiBridgeStatus {
+  ok: boolean;
+  patched: boolean;
+  tuiPath: string | null;
+  python: string | null;
+  message: string;
+}
+
+export function uiBridgeScriptPath(): string {
+  return path.join(packageRoot(), "src", "freehand_ui.py");
+}
+
+/** Locate Freehand's Python interpreter (from the `freehand` launcher shebang) and its tui.py. */
+export function freehandRuntime(): { python: string | null; tuiPath: string | null } {
+  let python: string | null = null;
+  let tuiPath: string | null = null;
+  try {
+    const bin = execFileSync("sh", ["-c", "command -v freehand"], { encoding: "utf-8", timeout: 3000 }).trim();
+    if (bin) {
+      const real = fs.realpathSync(bin);
+      try {
+        const first = fs.readFileSync(real, "utf-8").split("\n")[0] ?? "";
+        if (first.startsWith("#!")) {
+          const shebang = first.slice(2).trim().split(/\s+/)[0] ?? "";
+          if (shebang && fs.existsSync(shebang)) python = shebang;
+        }
+      } catch {
+        // ignore
+      }
+      // The launcher sits in <venv>/bin; the package is beside it in lib/pythonX.Y/site-packages.
+      const binDir = path.dirname(real);
+      if (!python) {
+        const cand = path.join(binDir, "python");
+        if (fs.existsSync(cand)) python = cand;
+      }
+      if (python) {
+        try {
+          const out = execFileSync(python, ["-c", "import freehand.tui as t; print(t.__file__)"], {
+            encoding: "utf-8",
+            timeout: 5000,
+            stdio: ["ignore", "pipe", "ignore"],
+          }).trim();
+          if (out && fs.existsSync(out)) tuiPath = out;
+        } catch {
+          // try the layout directly
+          const siteRoot = path.join(binDir, "..", "lib");
+          try {
+            for (const d of fs.readdirSync(siteRoot)) {
+              const cand = path.join(siteRoot, d, "site-packages", "freehand", "tui.py");
+              if (fs.existsSync(cand)) {
+                tuiPath = cand;
+                break;
+              }
+            }
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
+  } catch {
+    // freehand not installed
+  }
+  return { python, tuiPath };
+}
+
+export function uiBridgeStatus(): UiBridgeStatus {
+  const { python, tuiPath } = freehandRuntime();
+  if (!tuiPath) {
+    return { ok: false, patched: false, tuiPath: null, python, message: "Freehand tui.py not found" };
+  }
+  const script = uiBridgeScriptPath();
+  try {
+    const out = execFileSync(python ?? "python3", [script, "--target", tuiPath, "status"], {
+      encoding: "utf-8",
+      timeout: 10000,
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+    const patched = out === "patched";
+    return {
+      ok: true,
+      patched,
+      tuiPath,
+      python,
+      message: patched ? `Status line shown inside Freehand (${tuiPath})` : "UI status line not installed",
+    };
+  } catch (err) {
+    return { ok: false, patched: false, tuiPath, python, message: `UI status check failed: ${err instanceof Error ? err.message : err}` };
+  }
+}
+
+export function installUiBridge(): UiBridgeStatus {
+  const { python, tuiPath } = freehandRuntime();
+  if (!tuiPath) {
+    return {
+      ok: false,
+      patched: false,
+      tuiPath: null,
+      python,
+      message: "Freehand tui.py not found; install Freehand first, then run `freehand-statusline install-ui`.",
+    };
+  }
+  const script = uiBridgeScriptPath();
+  if (!fs.existsSync(script)) {
+    return { ok: false, patched: false, tuiPath, python, message: `Missing UI bridge script at ${script}` };
+  }
+  try {
+    execFileSync(python ?? "python3", [script, "--target", tuiPath, "patch"], {
+      encoding: "utf-8",
+      timeout: 15000,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    return {
+      ok: true,
+      patched: true,
+      tuiPath,
+      python,
+      message: `Added the status line to Freehand's footer (${tuiPath}). Restart Freehand to see it.`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      patched: false,
+      tuiPath,
+      python,
+      message: `Could not patch Freehand: ${err instanceof Error ? err.message : err}`,
+    };
+  }
+}
+
+export function uninstallUiBridge(): UiBridgeStatus {
+  const { python, tuiPath } = freehandRuntime();
+  if (!tuiPath) {
+    return { ok: true, patched: false, tuiPath: null, python, message: "Freehand tui.py not found; nothing to remove." };
+  }
+  const script = uiBridgeScriptPath();
+  try {
+    execFileSync(python ?? "python3", [script, "--target", tuiPath, "unpatch"], {
+      encoding: "utf-8",
+      timeout: 15000,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    return { ok: true, patched: false, tuiPath, python, message: `Removed the status line from Freehand's footer (${tuiPath}).` };
+  } catch (err) {
+    return { ok: false, patched: false, tuiPath, python, message: `Could not unpatch Freehand: ${err instanceof Error ? err.message : err}` };
+  }
+}
+
 export interface InstallOptions {
   method?: InstallMethod;
   events?: string[];
@@ -212,6 +360,7 @@ export interface InstallOptions {
   config?: string;
   withTmux?: boolean;
   rewriteConfig?: boolean;
+  ui?: boolean;
 }
 
 export interface InstallOutcome {
@@ -228,6 +377,7 @@ export interface InstallOutcome {
   copied?: boolean;
   importedFrom?: string;
   configCreated?: boolean;
+  ui?: UiBridgeStatus;
 }
 
 export function installFreehandHook(opts: InstallOptions = {}): InstallOutcome {
@@ -319,6 +469,15 @@ export function installFreehandHook(opts: InstallOptions = {}): InstallOutcome {
       messages.push("Enabled tmux option updates.");
     }
   }
+  let ui: UiBridgeStatus | undefined;
+  if (opts.ui !== false && !opts.dryRun) {
+    ui = installUiBridge();
+    if (ui.ok) messages.push(ui.message);
+    else messages.push(`UI status line not added: ${ui.message} (hooks still work via the terminal title)`);
+  } else if (opts.ui !== false && opts.dryRun) {
+    const st = uiBridgeStatus();
+    ui = { ...st, patched: false };
+  }
 
   return {
     ok: true,
@@ -334,6 +493,7 @@ export function installFreehandHook(opts: InstallOptions = {}): InstallOutcome {
     copied,
     importedFrom,
     configCreated: cfgCreated,
+    ui,
   };
 }
 

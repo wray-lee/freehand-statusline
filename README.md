@@ -29,13 +29,18 @@ the result where you can see it:
 
 | Channel | What it shows | How |
 | --- | --- | --- |
+| **Inside Freehand's footer** (default) | all configured lines, colored, wrapped to the terminal | small reversible patch to Freehand's `tui.py` (`install-ui`) |
 | **Terminal title** (default) | up to 4 compact lines joined with `·` | OSC 2 written to the Freehand process's tty |
 | **tmux status bar** (opt-in) | 1–3 lines or everything joined | `tmux set-option @freehand_statusline*` |
 | **Cache files** (default) | full ANSI + plain lines | `~/.cache/freehand-statusline/latest.{txt,ansi,json}` |
 
-> A hook's own stdout is captured by Freehand and discarded, so the title, tmux options and cache
-> files are the channels that actually reach the screen. `freehand-statusline show` prints the
-> latest line, and `freehand-statusline preview` renders one without a session.
+> A hook's own stdout is captured by Freehand and discarded. Freehand has no plugin API for its
+> footer, so `install` (or `install-ui`) adds one small, syntax-checked, reversible block to
+> Freehand's own `tui.py` that draws the rendered status line above the input footer from the cache
+> file. `freehand-statusline uninstall-ui` removes it; `FREEHAND_STATUSLINE_UI=0` disables it
+> without touching the file; a Freehand upgrade simply drops it until you run `install-ui` again.
+> `freehand-statusline show` prints the latest line and `freehand-statusline preview` renders one
+> without a session.
 
 ## Quick start
 
@@ -221,7 +226,9 @@ A freehand-statusline file adds one extra block:
     "titleAllLines": true,
     "titleMaxWidth": 180,
     "tmux": false,
-    "cache": true
+    "cache": true,
+    "ui": true,
+    "uiMaxLines": 0
   }
 }
 ```
@@ -235,7 +242,7 @@ A freehand-statusline file adds one extra block:
 | **📝 Edit Lines** | Add/remove/reorder lines and widgets; searchable widget picker; per-widget editor for color, background, raw value, bold, dim, merge, glyph, custom text/symbol/command, timeout, max width, metadata JSON |
 | **🎨 Edit Colors** | Cycle the foreground of every widget across the line |
 | **⚡ Powerline Setup** | Enable powerline, pick a theme, separator, invert background, start/end caps, auto align, continue theme across lines |
-| **💻 Terminal Options** | Terminal title (OSC 2), all-lines title, title width, tmux user options, cache files, git cache TTL |
+| **💻 Terminal Options** | Terminal title (OSC 2), all-lines title, title width, tmux user options, cache files, footer status line (`ui`, `uiMaxLines`), git cache TTL |
 | **🌐 Global Overrides** | Flex mode, compact threshold, color level, default separator/padding/side, inherit separator colors, global bold, minimalist mode, gradient foreground/background overrides |
 | **📤 Export Config** | Save your configuration to a JSON file (`~/freehand-statusline-config.json` by default) |
 | **📥 Import Config** | Load a JSON file (yours or a ccstatusline export), preview the changed keys, then **replace all** or **merge only the fields present** |

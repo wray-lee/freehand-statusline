@@ -42,6 +42,10 @@ export interface DisplayConfig {
   tmux: boolean;
   /** Write cached render output (latest.txt / latest.one.txt / .ansi) under the cache dir. */
   cache: boolean;
+  /** Show the status line inside Freehand's interactive footer (requires the UI bridge patch). */
+  ui: boolean;
+  /** Maximum number of status lines shown in the Freehand footer (0 = all). */
+  uiMaxLines: number;
 }
 
 export interface Settings {

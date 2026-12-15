@@ -439,6 +439,8 @@ class Tui {
         { label: `title max width: ${d.titleMaxWidth || "(unlimited)"}`, action: () => { d.titleMaxWidth = cycle([80, 120, 160, 180, 240, 0], d.titleMaxWidth, 1); } },
         { label: `tmux user options: ${d.tmux ? green("yes") : "no"}`, action: () => { d.tmux = !d.tmux; } },
         { label: `cache files (latest.txt/json): ${d.cache ? green("yes") : "no"}`, action: () => { d.cache = !d.cache; } },
+        { label: `freehand footer status line: ${d.ui ? green("yes") : "no"}`, action: () => { d.ui = !d.ui; } },
+        { label: `footer status lines shown: ${d.uiMaxLines || "all"}`, action: () => { d.uiMaxLines = cycle([0, 1, 2, 3, 4], d.uiMaxLines, 1); } },
         { label: `git cache ttl seconds: ${this.settings.gitCacheTtlSeconds}`, action: () => { this.settings.gitCacheTtlSeconds = cycle([0, 1, 5, 10, 30], this.settings.gitCacheTtlSeconds, 1); } },
         { separator: true, label: "" },
         { label: "Back", color: YELLOW, action: () => this.pop() },
@@ -664,6 +666,7 @@ class Tui {
     } else if (this.screen.name === "terminal") {
       const d = s.display;
       if (label.startsWith("title max width")) d.titleMaxWidth = cycle([80, 120, 160, 180, 240, 0], d.titleMaxWidth, dir);
+      else if (label.startsWith("footer status lines")) d.uiMaxLines = cycle([0, 1, 2, 3, 4], d.uiMaxLines, dir);
       else if (label.startsWith("git cache ttl")) s.gitCacheTtlSeconds = cycle([0, 1, 5, 10, 30], s.gitCacheTtlSeconds, dir);
     }
     // Rebuild items so the label stays in sync; selection is unchanged.

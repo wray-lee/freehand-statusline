@@ -51,6 +51,8 @@ export const DEFAULT_DISPLAY: DisplayConfig = {
   titleMaxWidth: 180,
   tmux: false,
   cache: true,
+  ui: true,
+  uiMaxLines: 0,
 };
 
 export const DEFAULT_POWERLINE: PowerlineConfig = {
@@ -187,6 +189,8 @@ export function normalizeSettings(raw: unknown, source?: string): Settings {
         : DEFAULT_DISPLAY.titleMaxWidth,
       tmux: d.tmux === undefined ? DEFAULT_DISPLAY.tmux : Boolean(d.tmux),
       cache: d.cache === undefined ? DEFAULT_DISPLAY.cache : Boolean(d.cache),
+      ui: d.ui === undefined ? DEFAULT_DISPLAY.ui : Boolean(d.ui),
+      uiMaxLines: typeof d.uiMaxLines === "number" && d.uiMaxLines >= 0 ? d.uiMaxLines : DEFAULT_DISPLAY.uiMaxLines,
     };
   }
   if (isObj(raw.installation)) out.installation = raw.installation;

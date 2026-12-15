@@ -17,10 +17,13 @@ import { hookMain, parseEvent, runHook } from "./hook.ts";
 import {
   doctorChecks,
   installFreehandHook,
+  installUiBridge,
   packageVersion,
   readInstallRecord,
   statusReport,
+  uiBridgeStatus,
   uninstallFreehandHook,
+  uninstallUiBridge,
   type InstallMethod,
 } from "./install.ts";
 import { sampleStatusData, readFreehandSession, latestSession } from "./freehand.ts";
@@ -155,6 +158,7 @@ function cmdInstall(args: string[]): number {
     config: explicitConfig,
     withTmux: hasFlag(args, "--with-tmux"),
     rewriteConfig: hasFlag(args, "--rewrite-config"),
+    ui: !hasFlag(args, "--no-ui"),
   });
   if (!res.ok) {
     err(red("Install failed"));
@@ -179,6 +183,13 @@ function cmdInstall(args: string[]): number {
   }
   if (res.method === "copy" && res.runtimePath) {
     out(statusRow(true, "Runtime", `${displayPath(res.runtimePath)} ${dim("(self-contained, no network)")}`));
+  }
+  if (res.ui) {
+    if (res.ui.patched) {
+      out(statusRow(true, "Freehand UI", `${displayPath(res.ui.tuiPath ?? "")} ${dim("(status line in footer)")}`));
+    } else if (!res.ui.ok) {
+      out(statusRow(false, "Freehand UI", res.ui.message));
+    }
   }
   for (const m of res.messages) {
     if (/^Imported your|^Wrote default|^Enabled tmux|^Copied /.test(m) && !verbose) continue;
@@ -231,6 +242,8 @@ function cmdUninstall(): number {
   out(`  ${cyan("◆")} ${bold("freehand-statusline")} ${dim("·")} ${yellow("uninstalled")}`);
   out("");
   for (const m of res.messages) out(statusRow(true, "Done", m));
+  const ui = uninstallUiBridge();
+  if (ui.tuiPath) out(statusRow(true, "Freehand UI", ui.message));
   out("");
   out(`  ${dim("Your settings and cache are kept. Remove them with: freehand-statusline config clear-cache")}`);
   out("");
@@ -249,6 +262,8 @@ function cmdStatus(args: string[]): number {
   out(`  settings       : ${r.configSource}`);
   out(`  cache dir      : ${r.cacheDir}`);
   out(`  hook runs      : ${r.hookRuns}${r.lastRun ? ` (last ${r.lastRun})` : ""}`);
+  const ui = uiBridgeStatus();
+  out(`  freehand UI    : ${ui.patched ? `patched (${ui.tuiPath})` : ui.ok ? "not patched" : ui.message}`);
   if (r.record) out(`  install record : ${r.record.method}, v${r.record.version}, ${r.record.installedAt}`);
   const cached = readCached();
   if (cached) {
@@ -455,6 +470,21 @@ export function main(argv: string[]): number {
     case "uninstall":
     case "remove":
       return cmdUninstall();
+    case "install-ui": {
+      const r = installUiBridge();
+      out(r.message);
+      return r.ok ? 0 : 1;
+    }
+    case "uninstall-ui": {
+      const r = uninstallUiBridge();
+      out(r.message);
+      return r.ok ? 0 : 1;
+    }
+    case "ui-status": {
+      const r = uiBridgeStatus();
+      out(r.message);
+      return r.ok ? 0 : 1;
+    }
     case "status":
       return cmdStatus(args);
     case "doctor":
