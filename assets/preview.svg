@@ -3,9 +3,9 @@
   <circle cx="22" cy="20" r="6" fill="#ff5f56"/>
   <circle cx="42" cy="20" r="6" fill="#ffbd2e"/>
   <circle cx="62" cy="20" r="6" fill="#27c93f"/>
-  <text x="86" y="25" font-family="monospace" font-size="13" fill="#6c7086">freehand — /mnt/d/Projects/tmp</text>
+  <text x="86" y="25" font-family="Consolas, monospace" font-size="13" fill="#6c7086">freehand — /mnt/d/Projects/tmp</text>
   <rect x="12" y="40" width="876" height="150" rx="8" fill="#181825"/>
-  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15">
+  <g font-family="Consolas, monospace" font-size="15">
     <text x="26" y="68" xml:space="preserve"><tspan fill="#89b4fa">Model: minmax</tspan><tspan fill="#6c7086"> | </tspan><tspan fill="#f9e2af">Thinking: high</tspan></text>
     <text x="26" y="96" xml:space="preserve"><tspan fill="#a6adc8">Ctx: 264.1k</tspan><tspan fill="#6c7086"> | </tspan><tspan fill="#f38ba8">Ctx(u) Used: 33.0%</tspan><tspan fill="#6c7086"> | </tspan><tspan fill="#89b4fa">Out: 282.3k</tspan><tspan fill="#6c7086"> | </tspan><tspan fill="#a6e3a1">Cache Hit (session): 99.8%</tspan></text>
     <text x="26" y="124" xml:space="preserve"><tspan fill="#94e2d5">/mnt/d/Projects/tmp</tspan><tspan fill="#6c7086"> | </tspan><tspan fill="#cba6f7">⎇ main</tspan><tspan fill="#6c7086"> | </tspan><tspan fill="#89dceb">(+42,-10)</tspan></text>
@@ -13,7 +13,7 @@
     <text x="26" y="178" font-size="12" fill="#6c7086">terminal title: Model: minmax · Thinking: high · Ctx: 264.1k · Ctx(u) Used: 33.0% · Out: 282.3k · Cache Hit (session): 99.8%</text>
   </g>
   <rect x="12" y="200" width="876" height="78" rx="8" fill="#181825"/>
-  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#bac2de">
+  <g font-family="Consolas, monospace" font-size="13" fill="#bac2de">
     <text x="28" y="224" xml:space="preserve"><tspan fill="#a6e3a1">$</tspan> bunx -y github:shannonsosa2413/freehand-statusline install</text>
     <text x="28" y="244" xml:space="preserve"><tspan fill="#a6e3a1">$</tspan> bunx -y github:shannonsosa2413/freehand-statusline      <tspan fill="#6c7086"># configuration TUI</tspan></text>
     <text x="28" y="264" xml:space="preserve"><tspan fill="#a6e3a1">$</tspan> freehand-statusline show       <tspan fill="#6c7086"># latest cached line</tspan></text>

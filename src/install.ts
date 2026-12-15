@@ -206,6 +206,13 @@ export interface InstallOutcome {
   events: string[];
   changed: string[];
   messages: string[];
+  method?: InstallMethod;
+  settingsPath?: string;
+  settingsSource?: string;
+  runtimePath?: string;
+  copied?: boolean;
+  importedFrom?: string;
+  configCreated?: boolean;
 }
 
 export function installFreehandHook(opts: InstallOptions = {}): InstallOutcome {
@@ -218,12 +225,19 @@ export function installFreehandHook(opts: InstallOptions = {}): InstallOutcome {
   const hookCommand = wrapperCommand(command, detached);
   const messages: string[] = [];
   const changed: string[] = [];
+  let runtimePath: string | undefined;
+  let copied = false;
+  const cfgCreated = !fs.existsSync(freehandConfigPath());
 
   if (method === "copy" && !opts.dryRun) {
-    const copied = copyRuntimeToLocal(messages);
-    if (!copied) {
+    const okCopy = copyRuntimeToLocal(messages);
+    if (!okCopy) {
       return { ok: false, configPath: freehandConfigPath(), hookCommand, events, changed, messages: [...messages, "Could not copy the runtime to " + localInstallDir()] };
     }
+    copied = true;
+    runtimePath = path.join(localInstallDir(), "hook.js");
+  } else if (method === "copy") {
+    runtimePath = path.join(localInstallDir(), "hook.js");
   }
   if (method === "pinned" && !opts.dryRun) {
     try {
@@ -267,28 +281,45 @@ export function installFreehandHook(opts: InstallOptions = {}): InstallOutcome {
   }
 
   // Ensure our own settings file exists, importing ccstatusline's if present.
+  let settingsPath = opts.config || ownConfigPath();
+  let settingsSource = "default";
+  let importedFrom: string | undefined;
   if (!opts.dryRun) {
     const loaded = loadSettings(opts.config);
+    settingsPath = opts.config || ownConfigPath();
+    settingsSource = loaded.source;
     if (opts.rewriteConfig || !configExists(opts.config)) {
       saveSettings(loaded.settings, opts.config);
-      messages.push(
-        loaded.source === "ccstatusline"
-          ? `Imported your ccstatusline settings from ${loaded.path} into ${opts.config || ownConfigPath()}.`
-          : `Wrote default settings to ${opts.config || ownConfigPath()}.`,
-      );
+      if (loaded.source === "ccstatusline") {
+        importedFrom = loaded.path;
+        messages.push(`Imported your ccstatusline settings from ${loaded.path}.`);
+      } else {
+        messages.push(`Wrote default settings to ${settingsPath}.`);
+      }
     }
     if (opts.withTmux) {
       const loaded2 = loadSettings(opts.config);
       loaded2.settings.display.tmux = true;
       saveSettings(loaded2.settings, opts.config);
-      messages.push("Enabled tmux option updates. Add the tmux snippet from the README to your status bar.");
+      messages.push("Enabled tmux option updates.");
     }
   }
 
-  messages.push(`Hook command: ${hookCommand}`);
-  messages.push(`Events: ${events.join(", ")}`);
-  messages.push(`Freehand config: ${freehandConfigPath()}`);
-  return { ok: true, configPath: freehandConfigPath(), hookCommand, events, changed, messages };
+  return {
+    ok: true,
+    configPath: freehandConfigPath(),
+    hookCommand,
+    events,
+    changed,
+    messages,
+    method,
+    settingsPath,
+    settingsSource,
+    runtimePath,
+    copied,
+    importedFrom,
+    configCreated: cfgCreated,
+  };
 }
 
 export function uninstallFreehandHook(): { ok: boolean; messages: string[] } {

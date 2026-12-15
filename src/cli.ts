@@ -17,6 +17,8 @@ import { hookMain, parseEvent, runHook } from "./hook.ts";
 import {
   doctorChecks,
   installFreehandHook,
+  packageVersion,
+  readInstallRecord,
   statusReport,
   uninstallFreehandHook,
   type InstallMethod,
@@ -29,7 +31,7 @@ import { clearHookState } from "./state.ts";
 import { runTui } from "./tui.ts";
 import type { RenderContext } from "./types.ts";
 
-const VERSION = "0.1.0";
+const VERSION = packageVersion();
 
 function out(text = ""): void {
   process.stdout.write(text + "\n");
@@ -88,37 +90,150 @@ function cmdHook(args: string[]): number {
   return hookMain(argValue(args, "--config"));
 }
 
+// ---- styled output ---------------------------------------------------------------------------------------------- //
+
+function useColor(): boolean {
+  if (process.env.NO_COLOR !== undefined && process.env.NO_COLOR !== "") return false;
+  if (process.env.FORCE_COLOR !== undefined && process.env.FORCE_COLOR !== "0") return true;
+  return Boolean(process.stdout.isTTY);
+}
+
+function paint(text: string, ...codes: number[]): string {
+  if (!useColor() || codes.length === 0) return text;
+  return `\x1B[${codes.join(";")}m${text}\x1B[0m`;
+}
+
+const dim = (t: string) => paint(t, 2);
+const bold = (t: string) => paint(t, 1);
+const green = (t: string) => paint(t, 32);
+const cyan = (t: string) => paint(t, 36);
+const yellow = (t: string) => paint(t, 33);
+const red = (t: string) => paint(t, 31);
+
+function displayPath(p: string | undefined): string {
+  if (!p) return "";
+  const home = process.env.HOME || "";
+  return home && p.startsWith(home + "/") ? "~" + p.slice(home.length) : p;
+}
+
+function statusRow(ok: boolean, label: string, value: string): string {
+  const mark = ok ? green("✓") : yellow("•");
+  return `  ${mark} ${bold(label.padEnd(17))} ${value}`;
+}
+
+function installPreview(explicitConfig?: string): string[] {
+  try {
+    const loaded = loadSettings(explicitConfig);
+    const width = Math.min(Math.max((process.stdout.columns || 100) - 8, 60), 120);
+    const data = sampleStatusData();
+    const ctx: RenderContext = {
+      data,
+      terminalWidth: width,
+      isPreview: true,
+      gitCacheTtlSeconds: 0,
+      freehand: data.freehand,
+    };
+    return renderAllLines(loaded.settings, ctx).plainLines;
+  } catch {
+    return [];
+  }
+}
+
 function cmdInstall(args: string[]): number {
+  const dryRun = hasFlag(args, "--dry-run");
+  const verbose = hasFlag(args, "--verbose") || hasFlag(args, "-v");
   const method = (argValue(args, "--method") as InstallMethod) || "auto";
   const eventsRaw = argValue(args, "--events");
   const events = eventsRaw ? eventsRaw.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
+  const explicitConfig = argValue(args, "--config");
   const res = installFreehandHook({
     method,
     events,
     detached: !hasFlag(args, "--no-detached"),
-    dryRun: hasFlag(args, "--dry-run"),
-    config: argValue(args, "--config"),
+    dryRun,
+    config: explicitConfig,
     withTmux: hasFlag(args, "--with-tmux"),
     rewriteConfig: hasFlag(args, "--rewrite-config"),
   });
   if (!res.ok) {
-    err("install failed:");
+    err(red("Install failed"));
     for (const m of res.messages) err(`  ${m}`);
     return 1;
   }
-  out(`freehand-statusline ${hasFlag(args, "--dry-run") ? "(dry run) " : ""}installed as a Freehand hook.`);
-  for (const m of res.messages) out(`  ${m}`);
-  if (res.changed.length > 0) out(`  updated: ${res.changed.join(", ")}`);
+
+  const version = packageVersion();
   out("");
-  out("Next: start (or restart) Freehand, then send a message.");
-  out("Status appears in the Freehand terminal's title. See the README for a tmux status-bar snippet.");
+  out(`  ${cyan("◆")} ${bold(`freehand-statusline ${version}`)} ${dim("·")} ${dryRun ? yellow("dry run") : green("installed")} ${dim("as a Freehand hook")}`);
+  out("");
+
+  // One row per thing that happened.
+  const evText = res.events.map((e) => cyan(e)).join(dim(", "));
+  out(statusRow(true, "Hooks", evText));
+  const cfgNote = res.configCreated ? "new file" : "other settings untouched";
+  out(statusRow(true, "Freehand config", `${displayPath(res.configPath)} ${dim(`(${cfgNote})`)}`));
+  if (res.importedFrom) {
+    out(statusRow(true, "Settings", `${displayPath(res.settingsPath)} ${dim(`(imported from ${displayPath(res.importedFrom)})`)}`));
+  } else if (res.settingsPath) {
+    out(statusRow(true, "Settings", `${displayPath(res.settingsPath)} ${dim(`(${res.settingsSource ?? "default"})`)}`));
+  }
+  if (res.method === "copy" && res.runtimePath) {
+    out(statusRow(true, "Runtime", `${displayPath(res.runtimePath)} ${dim("(self-contained, no network)")}`));
+  }
+  for (const m of res.messages) {
+    if (/^Imported your|^Wrote default|^Enabled tmux|^Copied /.test(m) && !verbose) continue;
+    out(statusRow(true, "Note", m));
+  }
+  if (verbose) {
+    out(statusRow(true, "Hook command", res.hookCommand));
+    for (const m of res.messages) out(`    ${dim("·")} ${m}`);
+  }
+
+  // Preview so the user immediately sees what they get.
+  const plain = installPreview(explicitConfig);
+  if (plain.length > 0) {
+    out("");
+    out(`  ${dim("Preview")}`);
+    for (const line of plain) out(`    ${line}`);
+  }
+
+  if (dryRun) {
+    out("");
+    out(`  ${dim("Dry run: nothing was written. Run without --dry-run to install.")}`);
+    out("");
+    return 0;
+  }
+
+  out("");
+  out(`  ${bold("Next")}`);
+  out(`    Restart Freehand, then send a message.`);
+  out(`    The status line appears in the Freehand terminal's title.`);
+  out(`    ${dim("Configure:")} ${cyan(bunxCommand())} ${dim("(TUI)")}`);
+  out(`    ${dim("Check:    ")} ${cyan("freehand-statusline status")} ${dim("· --with-tmux for tmux options")}`);
+  out("");
   return 0;
+}
+
+function bunxCommand(): string {
+  const method = readInstallRecord()?.method;
+  if (method === "path") return "freehand-statusline";
+  return "bunx -y github:wray-lee/freehand-statusline";
 }
 
 function cmdUninstall(): number {
   const res = uninstallFreehandHook();
-  for (const m of res.messages) out(m);
-  return res.ok ? 0 : 1;
+  if (!res.ok) {
+    err(red("Uninstall failed"));
+    for (const m of res.messages) err(`  ${m}`);
+    return 1;
+  }
+  out("");
+  out(`  ${cyan("◆")} ${bold("freehand-statusline")} ${dim("·")} ${yellow("uninstalled")}`);
+  out("");
+  for (const m of res.messages) out(statusRow(true, "Done", m));
+  out("");
+  out(`  ${dim("Your settings and cache are kept. Remove them with: freehand-statusline config clear-cache")}`);
+  out("");
+  return 0;
 }
 
 function cmdStatus(args: string[]): number {

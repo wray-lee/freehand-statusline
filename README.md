@@ -12,13 +12,6 @@ bunx -y github:wray-lee/freehand-statusline install
 
 ![preview](assets/preview.png)
 
-```text
-Model: minmax | Thinking: high
-Ctx: 264.1k | Ctx(u) Used: 33.0% | Out: 282.3k | Cache Hit (session): 99.8%
-/mnt/d/Projects/tmp | ⎇ main | (+42,-10)
-Session: 38m
-```
-
 </div>
 
 ---
