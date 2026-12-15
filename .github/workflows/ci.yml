@@ -1,0 +1,19 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun test
+      - run: bun build src/cli.ts --target=bun --outfile=/tmp/freehand-statusline.js
+      - run: bun run src/cli.ts preview --width 100 | head -5
+      - run: bun run src/cli.ts widgets | head -5

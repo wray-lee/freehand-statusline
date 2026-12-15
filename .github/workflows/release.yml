@@ -1,0 +1,23 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun test
+      - run: bun pm pack --filename freehand-statusline.tgz
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: freehand-statusline.tgz
+          generate_release_notes: true

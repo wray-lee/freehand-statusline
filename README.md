@@ -10,7 +10,7 @@ Model · thinking effort · context window · cache hit rate · git branch · se
 bunx -y github:shannonsosa2413/freehand-statusline install
 ```
 
-![preview](assets/preview.svg)
+![preview](assets/preview.png)
 
 ```text
 Model: minmax | Thinking: high
