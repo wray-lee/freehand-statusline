@@ -9,6 +9,12 @@
   usage line. Prefixes of widgets that render nothing (`sandbox-status`, usage widgets) use
   `metadata.hide = "merge-target-hidden"`, so no `🔒 Sandbox:` text is left behind when Freehand
   reports no sandbox. `config reset` and the TUI reset action now produce this layout.
+- **Fix: dangling emoji prefixes such as `🔒 Sandbox:` or `🪙 `**: merged decorative prefixes
+  (`custom-text` / `custom-symbol` with `merge`) are hidden whenever the widget they merge into
+  renders empty in the current context — no sandbox, zero tokens, no git data, an unsupported
+  ccstatusline widget, and so on. Unlike ccstatusline (which only drops them when the prefix
+  carries `metadata.hide = "merge-target-hidden"`, a flag its own exports often omit) this is
+  universal, so imported configs are repaired without editing them.
 
 - **Status line inside Freehand's interactive UI**: `install` (and `install-ui`) adds a small,
   syntax-checked, reversible block to Freehand's `tui.py` that renders the configured status line
