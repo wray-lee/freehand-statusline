@@ -31,14 +31,14 @@
     "hook"
   ],
   "license": "MIT",
-  "author": "shannonsosa2413",
+  "author": "wray-lee",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/shannonsosa2413/freehand-statusline.git"
+    "url": "git+https://github.com/wray-lee/freehand-statusline.git"
   },
-  "homepage": "https://github.com/shannonsosa2413/freehand-statusline#readme",
+  "homepage": "https://github.com/wray-lee/freehand-statusline#readme",
   "bugs": {
-    "url": "https://github.com/shannonsosa2413/freehand-statusline/issues"
+    "url": "https://github.com/wray-lee/freehand-statusline/issues"
   },
   "engines": {
     "bun": ">=1.1.0"

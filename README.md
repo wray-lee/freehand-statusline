@@ -7,7 +7,7 @@
 Model · thinking effort · context window · cache hit rate · git branch · session clock — delivered by a Freehand **hook**, configured with a TUI, installed with **one `bunx` command**.
 
 ```bash
-bunx -y github:shannonsosa2413/freehand-statusline install
+bunx -y github:wray-lee/freehand-statusline install
 ```
 
 ![preview](assets/preview.png)
@@ -48,18 +48,18 @@ the result where you can see it:
 
 ```bash
 # 1. Install the hooks into ~/.freehand/config.json (and copy the runtime locally)
-bunx -y github:shannonsosa2413/freehand-statusline install
+bunx -y github:wray-lee/freehand-statusline install
 
 # 2. Restart Freehand and send a message — the terminal title updates after each tool call and turn.
 
 # 3. Optional: configure with the TUI (live preview, widgets, colors, powerline)
-bunx -y github:shannonsosa2413/freehand-statusline
+bunx -y github:wray-lee/freehand-statusline
 ```
 
 From a git checkout:
 
 ```bash
-git clone https://github.com/shannonsosa2413/freehand-statusline
+git clone https://github.com/wray-lee/freehand-statusline
 cd freehand-statusline
 bun install        # no dependencies; just ensures bun is used
 bun run src/cli.ts install --method path   # hook points at this checkout

@@ -7,7 +7,7 @@ First release.
 - **Freehand hook integration**: installs `on_session_start`, `post_bash` and `post_turn` hooks into
   `~/.freehand/config.json` without touching other settings or other hooks. The hook wrapper returns
   immediately and runs the renderer in the background.
-- **One-command install**: `bunx -y github:shannonsosa2413/freehand-statusline install`. Installs from
+- **One-command install**: `bunx -y github:wray-lee/freehand-statusline install`. Installs from
   bunx/npx are copied to `~/.local/share/freehand-statusline` (pre-bundled `hook.js`) so later runs need
   no network.
 - **ccstatusline-compatible settings**: same version-3 `settings.json` schema (lines, widgets, colors,
