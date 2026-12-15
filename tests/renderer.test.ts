@@ -197,6 +197,16 @@ describe("ccstatusline config reuse", () => {
     // the ccstatusline-only usage line renders nothing without data, so it is dropped
     expect(live.plainLines.length).toBe(4);
   });
+  test("imported emoji prefix without a hide flag is dropped when its target never renders", () => {
+    const s = settingsWith([[
+      { id: "p", type: "custom-text", customText: "🔒 Sandbox: ", merge: "no-padding" },
+      { id: "sb", type: "sandbox-status", rawValue: true },
+      { id: "p2", type: "custom-text", customText: "🤖 ", merge: "no-padding" },
+      { id: "m", type: "model", rawValue: true },
+    ]]);
+    const res = renderAllLines(s, liveCtx());
+    expect(res.plainLines[0]).toBe("🤖 gpt-6.1-sol");
+  });
   test("unknown ccstatusline-only widgets are hidden, not errors", () => {
     const s = settingsWith([[
       { id: "1", type: "model", rawValue: true },

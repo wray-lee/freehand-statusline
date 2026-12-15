@@ -151,8 +151,10 @@ line), rendered with raw values and ` │ ` separators:
 Each value is prefixed by a `custom-text` widget with `merge: "no-padding"`. Prefixes for widgets
 that can be empty (`sandbox-status`, `session-usage`, `weekly-usage`, `weekly-reset-timer`) carry
 `metadata.hide = "merge-target-hidden"`, so when there is no sandbox or no usage data the emoji
-prefix disappears with the value instead of leaving a dangling `🔒 Sandbox:`. Run
-`freehand-statusline config reset` any time to return to this layout.
+prefix disappears with the value instead of leaving a dangling `🔒 Sandbox:`. As a safety net the
+same rule is applied at render time to any config (including ccstatusline exports) whose merged
+prefix targets a widget that never renders under Freehand — `sandbox-status`, or a widget type
+Freehand cannot fill in. Run `freehand-statusline config reset` any time to return to this layout.
 
 ## Widgets
 

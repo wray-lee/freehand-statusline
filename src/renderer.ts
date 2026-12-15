@@ -88,6 +88,29 @@ export function preRenderLine(lineWidgets: WidgetItem[], settings: Settings, con
       out[i] = { ...out[i]!, content: "", plainLength: 0 };
     }
   }
+  // Fallback for configs imported from ccstatusline, where emoji prefixes such as
+  // `🔒 Sandbox: ` were exported without the hide flag: a merged decorative prefix
+  // is dropped when its target never renders under Freehand (unknown widget types
+  // and sandbox-status, since Freehand does not sandbox commands).
+  for (let i = 0; i < lineWidgets.length; i++) {
+    const item = lineWidgets[i]!;
+    if (!out[i]?.content || !item.merge) continue;
+    const type = resolveWidgetType(item.type);
+    if (type !== "custom-text" && type !== "custom-symbol") continue;
+    let target = -1;
+    for (let j = i + 1; j < lineWidgets.length; j++) {
+      const next = lineWidgets[j]!;
+      if (next.type === "separator" || next.type === "flex-separator") continue;
+      target = j;
+      break;
+    }
+    if (target < 0) continue;
+    const targetType = resolveWidgetType(lineWidgets[target]!.type);
+    const neverRenders = targetType === "sandbox-status" || getWidget(targetType) === null;
+    if (neverRenders && !out[target]?.content) {
+      out[i] = { ...out[i]!, content: "", plainLength: 0 };
+    }
+  }
   return out;
 }
 
