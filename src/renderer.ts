@@ -72,42 +72,41 @@ export function preRenderLine(lineWidgets: WidgetItem[], settings: Settings, con
     }
     return { content, plainLength: getVisibleWidth(content), widget: impl };
   });
-  // ccstatusline v4: a merged prefix (`merge: no-padding`) marked `metadata.hide =
-  // "merge-target-hidden"` disappears when the widget it merges into renders nothing.
+  // Merged decorative prefixes (`custom-text` / `custom-symbol` with `merge`) follow
+  // ccstatusline's merge chains: when the widget a prefix merges into renders nothing
+  // in this context, the prefix is dropped so no dangling `🔒 Sandbox: `/`🪙 ` is left.
+  // ccstatusline only does this when the prefix also carries `metadata.hide =
+  // "merge-target-hidden"`; Freehand applies it to every merged prefix, which also
+  // repairs configs exported from ccstatusline without that flag.
+  const isDecor = (i: number) => {
+    const t = resolveWidgetType(lineWidgets[i]!.type);
+    return t === "custom-text" || t === "custom-symbol";
+  };
+  const isSep = (i: number) => {
+    const t = lineWidgets[i]!.type;
+    return t === "separator" || t === "flex-separator";
+  };
   for (let i = 0; i < lineWidgets.length; i++) {
     const item = lineWidgets[i]!;
-    if (item.metadata?.hide !== "merge-target-hidden" || !out[i]?.content) continue;
+    if (!out[i]?.content || !isDecor(i)) continue;
+    if (!item.merge && item.metadata?.hide !== "merge-target-hidden") continue;
     let target = -1;
+    let sawNonDecor = false;
     for (let j = i + 1; j < lineWidgets.length; j++) {
-      const next = lineWidgets[j]!;
-      if (next.type === "separator" || next.type === "flex-separator") continue;
+      if (isSep(j)) continue;
+      if (isDecor(j) && lineWidgets[j]!.merge) continue;
       target = j;
+      sawNonDecor = true;
       break;
     }
-    if (target < 0 || !out[target]?.content) {
-      out[i] = { ...out[i]!, content: "", plainLength: 0 };
+    if (!sawNonDecor) {
+      for (let j = i - 1; j >= 0; j--) {
+        if (isSep(j) || isDecor(j)) continue;
+        target = j;
+        break;
+      }
     }
-  }
-  // Fallback for configs imported from ccstatusline, where emoji prefixes such as
-  // `🔒 Sandbox: ` were exported without the hide flag: a merged decorative prefix
-  // is dropped when its target never renders under Freehand (unknown widget types
-  // and sandbox-status, since Freehand does not sandbox commands).
-  for (let i = 0; i < lineWidgets.length; i++) {
-    const item = lineWidgets[i]!;
-    if (!out[i]?.content || !item.merge) continue;
-    const type = resolveWidgetType(item.type);
-    if (type !== "custom-text" && type !== "custom-symbol") continue;
-    let target = -1;
-    for (let j = i + 1; j < lineWidgets.length; j++) {
-      const next = lineWidgets[j]!;
-      if (next.type === "separator" || next.type === "flex-separator") continue;
-      target = j;
-      break;
-    }
-    if (target < 0) continue;
-    const targetType = resolveWidgetType(lineWidgets[target]!.type);
-    const neverRenders = targetType === "sandbox-status" || getWidget(targetType) === null;
-    if (neverRenders && !out[target]?.content) {
+    if (target >= 0 && !out[target]?.content) {
       out[i] = { ...out[i]!, content: "", plainLength: 0 };
     }
   }

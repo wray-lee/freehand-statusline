@@ -197,6 +197,20 @@ describe("ccstatusline config reuse", () => {
     // the ccstatusline-only usage line renders nothing without data, so it is dropped
     expect(live.plainLines.length).toBe(4);
   });
+  test("merged emoji prefixes are dropped whenever their target renders empty", () => {
+    const s = settingsWith([[
+      { id: "p1", type: "custom-text", customText: "🪙 ", merge: "no-padding" },
+      { id: "t", type: "tokens-total", rawValue: true },
+      { id: "p2", type: "custom-text", customText: "💾 ", merge: "no-padding" },
+      { id: "m", type: "model", rawValue: true },
+    ]]);
+    const data = sampleStatusData({
+      context_window: { context_window_size: 0, total_input_tokens: 0, total_output_tokens: 0 } as any,
+      freehand: { ...sampleStatusData().freehand!, cacheReadTokens: 0, cacheWriteTokens: 0, sessionInputTokens: 0, cachedSessionTokens: 0 } as any,
+    });
+    const res = renderAllLines(s, { data, terminalWidth: 120, isPreview: false, gitCacheTtlSeconds: 0, freehand: data.freehand });
+    expect(res.plainLines[0]).toBe("💾 gpt-6.1-sol");
+  });
   test("imported emoji prefix without a hide flag is dropped when its target never renders", () => {
     const s = settingsWith([[
       { id: "p", type: "custom-text", customText: "🔒 Sandbox: ", merge: "no-padding" },
