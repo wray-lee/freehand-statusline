@@ -1,21 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="290" viewBox="0 0 900 290">
-  <rect width="900" height="290" rx="10" fill="#1e1e2e"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="330" viewBox="0 0 920 330">
+  <rect width="920" height="330" rx="10" fill="#1e1e2e"/>
   <circle cx="22" cy="20" r="6" fill="#ff5f56"/>
   <circle cx="42" cy="20" r="6" fill="#ffbd2e"/>
   <circle cx="62" cy="20" r="6" fill="#27c93f"/>
-  <text x="86" y="25" font-family="Consolas, monospace" font-size="13" fill="#6c7086">freehand — /mnt/d/Projects/tmp</text>
-  <rect x="12" y="40" width="876" height="150" rx="8" fill="#181825"/>
-  <g font-family="Consolas, monospace" font-size="15">
-    <text x="26" y="68" xml:space="preserve"><tspan fill="#89b4fa">Model: minmax</tspan><tspan fill="#6c7086"> | </tspan><tspan fill="#f9e2af">Thinking: high</tspan></text>
-    <text x="26" y="96" xml:space="preserve"><tspan fill="#a6adc8">Ctx: 264.1k</tspan><tspan fill="#6c7086"> | </tspan><tspan fill="#f38ba8">Ctx(u) Used: 33.0%</tspan><tspan fill="#6c7086"> | </tspan><tspan fill="#89b4fa">Out: 282.3k</tspan><tspan fill="#6c7086"> | </tspan><tspan fill="#a6e3a1">Cache Hit (session): 99.8%</tspan></text>
-    <text x="26" y="124" xml:space="preserve"><tspan fill="#94e2d5">/mnt/d/Projects/tmp</tspan><tspan fill="#6c7086"> | </tspan><tspan fill="#cba6f7">⎇ main</tspan><tspan fill="#6c7086"> | </tspan><tspan fill="#89dceb">(+42,-10)</tspan></text>
-    <text x="26" y="152" xml:space="preserve"><tspan fill="#fab387">Session: 38m</tspan></text>
-    <text x="26" y="178" font-size="12" fill="#6c7086">terminal title: Model: minmax · Thinking: high · Ctx: 264.1k · Ctx(u) Used: 33.0% · Out: 282.3k · Cache Hit (session): 99.8%</text>
+  <text x="86" y="25" font-family="Consolas, monospace" font-size="13" fill="#6c7086">freehand — /mnt/d/Projects/tmp/freehand-statusline</text>
+  <rect x="12" y="40" width="896" height="188" rx="8" fill="#181825"/>
+  <g font-family="Consolas, 'Segoe UI Emoji', monospace" font-size="15">
+    <text x="26" y="68" xml:space="preserve"><tspan fill="#d7d7d7">🤖 </tspan><tspan fill="#5fd7d7" font-weight="bold">gpt-6.1-sol</tspan><tspan fill="#cdd6f4"> │ </tspan><tspan fill="#d7d7d7">🧠 </tspan><tspan fill="#d7af00">high</tspan><tspan fill="#cdd6f4"> │ </tspan><tspan fill="#d7d7d7">🆔 </tspan><tspan fill="#d7d7d7">1215-140843-1a2b3c</tspan></text>
+    <text x="26" y="96" xml:space="preserve"><tspan fill="#d7d7d7">📊 </tspan><tspan fill="#5fd7d7">[█████░░░░░░░░░░░░░░░░░░░░░░░░░░░] 32k/200k (16%)</tspan><tspan fill="#cdd6f4"> │ </tspan><tspan fill="#d7d7d7">🪙 </tspan><tspan fill="#d7d7d7">155.4k</tspan><tspan fill="#cdd6f4"> │ </tspan><tspan fill="#d7d7d7">📤 </tspan><tspan fill="#d7d7d7">3.4k</tspan><tspan fill="#cdd6f4"> │ </tspan><tspan fill="#d7d7d7">🎯 </tspan><tspan fill="#5faf00">94.8%</tspan></text>
+    <text x="26" y="124" xml:space="preserve"><tspan fill="#d7d7d7">📁 </tspan><tspan fill="#87afff" font-weight="bold">/mnt/d/Projects/tmp/freehand-statusline</tspan><tspan fill="#cdd6f4"> │ </tspan><tspan fill="#5faf00">main</tspan><tspan fill="#cdd6f4"> │ </tspan><tspan fill="#d7d7d7">📝 </tspan><tspan fill="#d7af00">(+62,-20)</tspan></text>
+    <text x="26" y="152" xml:space="preserve"><tspan fill="#d7d7d7">🕐 </tspan><tspan fill="#d7d7d7">1hr 3m</tspan><tspan fill="#cdd6f4"> │ </tspan><tspan fill="#d7d7d7">💾 </tspan><tspan fill="#d7d7d7">4.1G/19.5G</tspan></text>
+    <text x="26" y="182" font-size="12" fill="#6c7086">terminal title: 🤖 gpt-6.1-sol │ 🧠 high │ 🆔 1215-140843-1a2b3c · 📊 [█████░░░░░░░░░░░░░░░░░░░░░░░░░░░] 32k/200k (16%) │ 🪙 155.4k │ 📤 3.4k │ 🎯 94.8% · 📁 /mnt/d/Projects/tmp/freehand-statusli…</text>
   </g>
-  <rect x="12" y="200" width="876" height="78" rx="8" fill="#181825"/>
+  <rect x="12" y="240" width="896" height="78" rx="8" fill="#181825"/>
   <g font-family="Consolas, monospace" font-size="13" fill="#bac2de">
-    <text x="28" y="224" xml:space="preserve"><tspan fill="#a6e3a1">$</tspan> bunx -y github:wray-lee/freehand-statusline install</text>
-    <text x="28" y="244" xml:space="preserve"><tspan fill="#a6e3a1">$</tspan> bunx -y github:wray-lee/freehand-statusline      <tspan fill="#6c7086"># configuration TUI</tspan></text>
-    <text x="28" y="264" xml:space="preserve"><tspan fill="#a6e3a1">$</tspan> freehand-statusline show       <tspan fill="#6c7086"># latest cached line</tspan></text>
+    <text x="28" y="264" xml:space="preserve"><tspan fill="#a6e3a1">$</tspan> bunx -y github:wray-lee/freehand-statusline install</text>
+    <text x="28" y="284" xml:space="preserve"><tspan fill="#a6e3a1">$</tspan> bunx -y github:wray-lee/freehand-statusline      <tspan fill="#6c7086"># configuration TUI</tspan></text>
+    <text x="28" y="304" xml:space="preserve"><tspan fill="#a6e3a1">$</tspan> freehand-statusline show       <tspan fill="#6c7086"># latest cached line</tspan></text>
   </g>
 </svg>

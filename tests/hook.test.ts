@@ -73,9 +73,10 @@ describe("runHook end to end", () => {
     expect(res.lines.length).toBeGreaterThan(0);
     expect(res.files.some((f) => f.endsWith("latest.txt"))).toBe(true);
     const cached = fs.readFileSync(path.join(tmp, ".cache", "freehand-statusline", "latest.txt"), "utf-8");
-    expect(cached).toContain("Model: test-model | Thinking: high | Session: Demo session");
-    expect(cached).toContain("Ctx: 18.0k");
-    expect(cached).toContain("Cache Hit:");
+    expect(cached).toContain("🤖 test-model │ 🧠 high │ 🆔 1215-140843-test01");
+    expect(cached).toContain("📊 [");
+    expect(cached).toContain("🎯 ");
+    expect(cached).not.toContain("Sandbox");
     const json = JSON.parse(fs.readFileSync(path.join(tmp, ".cache", "freehand-statusline", "latest.json"), "utf-8"));
     expect(json.session).toBe(id);
   });

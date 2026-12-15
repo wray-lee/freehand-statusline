@@ -66,24 +66,52 @@ export const DEFAULT_POWERLINE: PowerlineConfig = {
 };
 
 export function defaultLines(): WidgetItem[][] {
+  // The emoji layout: one emoji prefix per value, raw values, colored widgets.
+  // ccstatusline-only widgets (sandbox-status, session-usage, weekly-usage,
+  // weekly-reset-timer) render nothing without data and their prefixes are hidden
+  // with metadata.hide = "merge-target-hidden".
   return [
     [
-      { id: "1", type: "model", color: "cyan" },
-      { id: "2", type: "thinking-effort", color: "yellow" },
-      { id: "3", type: "session-name", color: "magenta" },
+      { id: "emo-1", type: "custom-text", customText: "🤖 ", merge: "no-padding" },
+      { id: "1", type: "model", color: "brightCyan", bold: true, rawValue: true },
+      { id: "emo-2", type: "custom-text", customText: "🧠 ", merge: "no-padding" },
+      { id: "2", type: "thinking-effort", color: "yellow", rawValue: true },
+      { id: "emo-3", type: "custom-text", color: "green", customText: "🔒 Sandbox: ", merge: "no-padding", metadata: { hide: "merge-target-hidden" } },
+      { id: "3", type: "sandbox-status", color: "green", rawValue: true },
+      { id: "emo-4", type: "custom-text", customText: "🆔 ", merge: "no-padding" },
+      { id: "4", type: "freehand-session", color: "white", rawValue: true },
     ],
     [
-      { id: "4", type: "context-length" },
-      { id: "5", type: "context-percentage-usable", color: "gradient:morning" },
-      { id: "6", type: "tokens-output", color: "blue" },
-      { id: "7", type: "cache-hit-rate" },
+      { id: "emo-5", type: "custom-text", customText: "📊 ", merge: "no-padding" },
+      { id: "5", type: "context-bar", color: "brightCyan", rawValue: true },
+      { id: "emo-6", type: "custom-text", customText: "🪙 ", merge: "no-padding" },
+      { id: "6", type: "tokens-total", color: "white", rawValue: true },
+      { id: "emo-7", type: "custom-text", customText: "📤 ", merge: "no-padding" },
+      { id: "7", type: "tokens-output", color: "white", rawValue: true },
+      { id: "emo-8", type: "custom-text", customText: "🎯 ", merge: "no-padding" },
+      { id: "8", type: "cache-hit-rate", color: "green", rawValue: true },
     ],
     [
-      { id: "8", type: "current-working-dir", color: "gradient:vice" },
-      { id: "9", type: "git-branch" },
-      { id: "10", type: "git-changes", color: "cyan" },
+      { id: "emo-9", type: "custom-text", customText: "📁 ", merge: "no-padding" },
+      { id: "9", type: "current-working-dir", color: "brightBlue", bold: true, rawValue: true },
+      { id: "10", type: "git-branch", color: "green", rawValue: true },
+      { id: "emo-10", type: "custom-text", customText: "📝 ", merge: "no-padding" },
+      { id: "11", type: "git-changes", color: "yellow", rawValue: true },
     ],
-    [{ id: "11", type: "session-clock", color: "gradient:passion" }],
+    [
+      { id: "emo-11", type: "custom-text", customText: "🕐 ", merge: "no-padding" },
+      { id: "12", type: "session-clock", color: "white", rawValue: true },
+      { id: "emo-12", type: "custom-text", customText: "💾 ", merge: "no-padding" },
+      { id: "13", type: "free-memory", color: "white", rawValue: true },
+    ],
+    [
+      { id: "emo-13", type: "custom-text", customText: "⏳ ", merge: "no-padding", metadata: { hide: "merge-target-hidden" } },
+      { id: "14", type: "session-usage", color: "brightGreen", metadata: { display: "progress-short", cursor: "true", hide: "no-data" } },
+      { id: "emo-14", type: "custom-text", customText: "📅 ", merge: "no-padding", metadata: { hide: "merge-target-hidden" } },
+      { id: "15", type: "weekly-usage", color: "brightGreen", metadata: { display: "progress-short", cursor: "true", hide: "no-data" } },
+      { id: "emo-15", type: "custom-text", customText: "🔄 ", merge: "no-padding", metadata: { hide: "merge-target-hidden" } },
+      { id: "16", type: "weekly-reset-timer", color: "white", rawValue: true, metadata: { hide: "no-data" } },
+    ],
   ];
 }
 
@@ -94,13 +122,15 @@ export function defaultSettings(): Settings {
     flexMode: "full-minus-40",
     compactThreshold: 60,
     colorLevel: 2,
-    defaultSeparator: "|",
+    defaultSeparator: " │ ",
     defaultPadding: undefined,
     defaultPaddingSide: "both",
     inheritSeparatorColors: false,
     globalBold: false,
     minimalistMode: false,
     gitCacheTtlSeconds: 5,
+    terminalWidthCacheTtlSeconds: 5,
+    customCommandCacheTtlSeconds: 0,
     powerline: { ...DEFAULT_POWERLINE },
     display: { ...DEFAULT_DISPLAY },
   };

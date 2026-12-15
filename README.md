@@ -135,6 +135,25 @@ set -g set-titles on
 set -g set-titles-string "#{@freehand_statusline}"
 ```
 
+### Default layout
+
+Out of the box the status line is the emoji layout (four visible lines plus one optional usage
+line), rendered with raw values and ` │ ` separators:
+
+```
+🤖 model │ 🧠 thinking-effort │ 🆔 session
+📊 context-bar │ 🪙 tokens-total │ 📤 tokens-output │ 🎯 cache-hit-rate
+📁 current-working-dir │ git-branch │ 📝 git-changes
+🕐 session-clock │ 💾 free-memory
+⏳ session-usage │ 📅 weekly-usage │ 🔄 weekly-reset-timer   (hidden without usage data)
+```
+
+Each value is prefixed by a `custom-text` widget with `merge: "no-padding"`. Prefixes for widgets
+that can be empty (`sandbox-status`, `session-usage`, `weekly-usage`, `weekly-reset-timer`) carry
+`metadata.hide = "merge-target-hidden"`, so when there is no sandbox or no usage data the emoji
+prefix disappears with the value instead of leaving a dangling `🔒 Sandbox:`. Run
+`freehand-statusline config reset` any time to return to this layout.
+
 ## Widgets
 
 Every ccstatusline widget that maps to Freehand data is supported with the same names, defaults

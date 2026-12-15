@@ -58,7 +58,7 @@ describe("renderer", () => {
   test("single line joins widgets with default separator", () => {
     const s = settingsWith([[{ id: "1", type: "model", color: "cyan" }, { id: "2", type: "thinking-effort" }]]);
     const res = renderAllLines(s, ctx());
-    expect(res.plainLines).toEqual(["Model: gpt-6.1-sol | Thinking: high"]);
+    expect(res.plainLines).toEqual(["Model: gpt-6.1-sol │ Thinking: high"]);
   });
   test("separator widget uses its character", () => {
     const s = settingsWith(
@@ -104,7 +104,7 @@ describe("renderer", () => {
   test("minimalist mode forces raw values", () => {
     const s = settingsWith([[{ id: "1", type: "model" }, { id: "2", type: "thinking-effort" }]], { minimalistMode: true });
     const res = renderAllLines(s, ctx());
-    expect(res.plainLines[0]).toBe("gpt-6.1-sol | high");
+    expect(res.plainLines[0]).toBe("gpt-6.1-sol │ high");
   });
   test("padding applies on both sides", () => {
     const s = settingsWith([[{ id: "1", type: "model" }, { id: "2", type: "thinking-effort" }]], { defaultPadding: " ", defaultSeparator: undefined });
@@ -143,14 +143,14 @@ describe("freehand data widgets", () => {
       ],
     ]);
     const res = renderAllLines(s, liveCtx());
-    expect(res.plainLines[0]).toBe("Ctx: 32.2k | Win: 200.0k | 9.3%");
+    expect(res.plainLines[0]).toBe("Ctx: 32.2k │ Win: 200.0k │ 9.3%");
   });
   test("freehand widgets render session extras", () => {
     const s = settingsWith([
       [{ id: "1", type: "freehand-status", rawValue: true }, { id: "2", type: "freehand-turns", rawValue: true }, { id: "3", type: "freehand-tools", rawValue: true }],
     ]);
     const res = renderAllLines(s, liveCtx());
-    expect(res.plainLines[0]).toBe("idle | 18 turns (42 calls) | 76");
+    expect(res.plainLines[0]).toBe("idle │ 18 turns (42 calls) │ 76");
   });
   test("compaction counter falls back to meta-independent sample", () => {
     const s = settingsWith([[{ id: "1", type: "compaction-counter" }]]);
@@ -185,6 +185,17 @@ describe("ccstatusline config reuse", () => {
     const s = settingsWith([[{ id: "1", type: "sandbox-status" }]]);
     expect(renderAllLines(s, ctx()).plainLines[0]).toBe("SB: ●");
     expect(renderAllLines(s, liveCtx()).plainLines.length).toBe(0);
+  });
+  test("default emoji layout hides the sandbox prefix when there is no sandbox", () => {
+    const s = defaultSettings();
+    const live = renderAllLines(s, liveCtx());
+    expect(live.plainLines[0]).not.toContain("Sandbox");
+    expect(live.plainLines[0]).not.toContain("🔒");
+    expect(live.plainLines[0]).toBe("🤖 gpt-6.1-sol │ 🧠 high │ 🆔 1215-140843-1a2b3c");
+    const preview = renderAllLines(s, ctx());
+    expect(preview.plainLines[0]).toContain("🔒 Sandbox: ●");
+    // the ccstatusline-only usage line renders nothing without data, so it is dropped
+    expect(live.plainLines.length).toBe(4);
   });
   test("unknown ccstatusline-only widgets are hidden, not errors", () => {
     const s = settingsWith([[

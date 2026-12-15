@@ -20,7 +20,7 @@ describe("config export/import", () => {
     expect(raw.exportedBy).toBe("freehand-statusline@0.1.0");
     expect(raw.version).toBe(3);
     expect(raw.colorLevel).toBe(3);
-    expect(raw.lines.length).toBe(4);
+    expect(raw.lines.length).toBe(5);
   });
 
   test("validate accepts exported and ccstatusline files", () => {

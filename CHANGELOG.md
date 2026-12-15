@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **New default layout (emoji)**: the built-in default is now the emoji layout with ` │ `
+  separators — `🤖 model │ 🧠 thinking-effort │ 🆔 session`,
+  `📊 context-bar │ 🪙 tokens-total │ 📤 tokens-output │ 🎯 cache-hit-rate`,
+  `📁 cwd │ git-branch │ 📝 git-changes`, `🕐 session-clock │ 💾 free-memory`, and an optional
+  usage line. Prefixes of widgets that render nothing (`sandbox-status`, usage widgets) use
+  `metadata.hide = "merge-target-hidden"`, so no `🔒 Sandbox:` text is left behind when Freehand
+  reports no sandbox. `config reset` and the TUI reset action now produce this layout.
+
 - **Status line inside Freehand's interactive UI**: `install` (and `install-ui`) adds a small,
   syntax-checked, reversible block to Freehand's `tui.py` that renders the configured status line
   above the input footer from the cache file, with colors and wrapping. `uninstall-ui` removes it,
