@@ -76,8 +76,9 @@ describe("tty passing in hook wrapper", () => {
     const { wrapperCommand } = await import("../src/install.ts");
     const cmd = wrapperCommand("bun /x/hook.js hook", true);
     expect(cmd).toContain("FREEHAND_STATUSLINE_TTY");
-    expect(cmd).toContain("/proc/$$/status");
-    expect(cmd).toContain("readlink /proc/$p/fd/1");
+    expect(cmd).toContain("/proc/$p/cmdline");
+    expect(cmd).toContain('readlink "/proc/$p/fd/1"');
+    expect(cmd).toContain("PPid");
     expect(cmd.indexOf("FREEHAND_STATUSLINE_TTY")).toBeLessThan(cmd.indexOf(") & }"));
   });
   test("auto method resolves to path from a checkout", async () => {
