@@ -2,7 +2,7 @@
 
 # freehand-statusline
 
-**A customizable, [ccstatusline](https://github.com/sirmalloc/ccstatusline)-style status line for [Freehand](https://github.com/freehand-ai/freehand)**
+**A customizable, [ccstatusline](https://github.com/sirmalloc/ccstatusline)-style status line for [Freehand](https://github.com/microsoft/FreeHand)**
 
 Model · thinking effort · context window · cache hit rate · git branch · session clock — delivered by a Freehand **hook**, configured with a TUI, installed with **one `bunx` command**.
 
