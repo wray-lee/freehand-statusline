@@ -31,11 +31,54 @@ IMPORT_BLOCK = '''
 _fhs_cache = {"key": None, "frags": []}
 
 
-def _fhs_status_fragments(width, session=None):
+_fhs_refresh = {"key": None, "busy": False}
+
+
+def _fhs_refresh_config(host):
+    """Refresh cached output after local settings commands, off the render thread."""
+    import json, os, shutil, subprocess, threading
+    if host is None:
+        return
+    cfg = getattr(getattr(host, "agent", None), "cfg", {})
+    session_dir = getattr(host, "dir", None)
+    if not session_dir:
+        return
+    # Include all display inputs changed by /model, /effort and connection switching.
+    key = (str(session_dir),) + tuple(str(cfg.get(k)) for k in
+           ("model", "reasoning_effort", "context_window", "provider", "api_base"))
+    if _fhs_refresh["busy"] or _fhs_refresh["key"] == key:
+        return
+    data_home = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    entry = os.path.join(data_home, "freehand-statusline", "hook.js")
+    bun = shutil.which("bun")
+    if not bun or not os.path.isfile(entry):
+        return
+    _fhs_refresh["busy"] = True
+    def render():
+        try:
+            result = subprocess.run([bun, entry, "hook"],
+                input=json.dumps({"session": os.path.basename(str(session_dir))}),
+                text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+            if result.returncode == 0:
+                _fhs_refresh["key"] = key
+                _fhs_cache["key"] = None
+                ui = getattr(host, "prompt", None)
+                app = getattr(ui, "app", None)
+                if app is not None:
+                    app.invalidate()
+        except Exception:
+            pass
+        finally:
+            _fhs_refresh["busy"] = False
+    threading.Thread(target=render, daemon=True).start()
+
+
+def _fhs_status_fragments(width, session=None, host=None):
     """Status line rendered by freehand-statusline hooks, as prompt_toolkit fragments."""
     import json as _json, os as _os, time as _time
     if _os.environ.get("FREEHAND_STATUSLINE_UI", "1") == "0":
         return []
+    _fhs_refresh_config(host)
     _cfg_home = _os.environ.get("XDG_CONFIG_HOME") or _os.path.join(_os.path.expanduser("~"), ".config")
     _cache_home = _os.environ.get("XDG_CACHE_HOME") or _os.path.join(_os.path.expanduser("~"), ".cache")
     _file = _os.path.join(_cache_home, "freehand-statusline", "latest.ansi")
@@ -93,7 +136,7 @@ def _fhs_status_fragments(width, session=None):
 '''
 
 WINDOW_BLOCK = '''            # >>> freehand-statusline-ui-window >>>
-            Window(FormattedTextControl(lambda: _fhs_status_fragments(self._width(), getattr(getattr(self.host, "dir", None), "name", None))), dont_extend_height=True, wrap_lines=True),
+            Window(FormattedTextControl(lambda: _fhs_status_fragments(self._width(), getattr(getattr(self.host, "dir", None), "name", None), self.host)), dont_extend_height=True, wrap_lines=True),
             # <<< freehand-statusline-ui-window <<<
 '''
 

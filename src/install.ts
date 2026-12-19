@@ -35,7 +35,9 @@ export function localInstallDir(): string {
 }
 
 function packageRoot(): string {
-  return path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+  const here = path.dirname(new URL(import.meta.url).pathname);
+  // Sources live under src/, while the installed bundle lives at the package root.
+  return fs.existsSync(path.join(here, "package.json")) ? here : path.resolve(here, "..");
 }
 
 function isEphemeralPath(p: string): boolean {
@@ -81,7 +83,7 @@ function writeInstallRecord(rec: InstallRecord): void {
 
 export function packageVersion(): string {
   try {
-    const pkgPath = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "package.json");
+    const pkgPath = path.join(packageRoot(), "package.json");
     return JSON.parse(fs.readFileSync(pkgPath, "utf-8")).version || "0.0.0";
   } catch {
     return "0.0.0";
@@ -136,7 +138,7 @@ export function wrapperCommand(command: string, detached: boolean): string {
 
 export function isManagedHook(entry: unknown): boolean {
   const cmd = typeof entry === "string" ? entry : entry && typeof entry === "object" ? String((entry as any).command ?? "") : "";
-  return cmd.includes(MARKER);
+  return cmd.includes(MARKER) || cmd.includes(cliEntryPath());
 }
 
 function readFreehandConfigRaw(): { data: Record<string, any>; error?: string; exists: boolean } {
