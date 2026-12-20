@@ -22,9 +22,13 @@ Freehand can show a line above its terminal footer (`status_line` / `footer_comm
 merged in #739). `freehand-statusline` is that command: it reads the JSON payload Freehand writes on
 stdin (`session`, `cwd`, `model`, `provider`, `effort`, `last_context_tokens`, `context_window`,
 `input_tokens`, `output_tokens`, `cost_usd`, `elapsed_s`, `status`), renders your widgets and prints
-one line — ANSI colors kept, clipped by Freehand to the terminal width. Freehand shows one line, so
-the configured lines are joined onto it with `display.nativeJoin` (`" · "` by default); set it to
-`""` to keep only the first line.
+one line — ANSI colors kept, clipped by Freehand to the terminal width.
+
+Freehand #862 lets that command print several rows (up to `footer_command.max_lines`, default 5).
+Set `display.nativeLines` to the number of rows you want and the command prints that many of your
+configured lines, one per row; `install` writes `max_lines` to match. On a build without #862 the
+key is ignored, so the lines are joined onto one row with `display.nativeJoin` (`" · "` by default;
+`""` keeps only the first line). `display.nativeLines` defaults to `0`, which always joins.
 
 Freehand builds that predate #739 have no such command, only
 [hooks](https://github.com/freehand-ai/freehand): commands under `"hooks"` in `~/.freehand/config.json`
@@ -104,7 +108,8 @@ On a Freehand with the status-line command it writes:
 
 `footer_command` rather than `status_line` on purpose: a `status_line` key can also be the older
 boolean (a note the model sees in a session's own `config.json`), and an object there would change
-that meaning for new sessions. `refresh_s` is the idle refresh in seconds (`0` = only on events,
+that meaning for new sessions. With `display.nativeLines` above `1` the entry also carries
+`"max_lines": N`, which only a Freehand with #862 reads. `refresh_s` is the idle refresh in seconds (`0` = only on events,
 session start and after each turn). Moving to this channel removes hooks written by an earlier
 install, so nothing draws a second, stale row.
 

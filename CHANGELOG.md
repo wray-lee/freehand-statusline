@@ -14,6 +14,10 @@
 - **Joining the lines for the native channel**: Freehand shows one status line, so the configured
   lines are joined with `display.nativeJoin` (`" · "` by default; `""` keeps only the first line).
   The hook and patched-footer channels still show every line.
+- **`display.nativeLines`**: Freehand #862 reads `footer_command.max_lines` and shows that many
+  rows, so with `nativeLines` set to N the status-line command prints the first N configured lines
+  on separate rows, and `install` writes `max_lines: N` (the install also reports when the Freehand
+  it found shows one row only). Default `0` keeps joining, which is what an older build needs.
 
 - **New default layout (emoji)**: the built-in default is now the emoji layout with ` │ `
   separators — `🤖 model │ 🧠 thinking-effort │ 🆔 session`,

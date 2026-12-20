@@ -112,8 +112,13 @@ export function renderNativeStatusLine(
     };
   }
   const rendered = renderAllLines(settings, context);
-  // Freehand shows the first line it is given and clips to the terminal width itself, so the other
-  // configured lines are joined onto it instead of being dropped.
+  // A Freehand with #862 reads every non-empty stdout line (up to footer_command.max_lines), so
+  // `display.nativeLines` prints them as separate rows; every other Freehand shows the first line
+  // only, so the configured lines are joined onto it instead of being dropped.
+  const maxRows = settings.display.nativeLines ?? 0;
+  if (maxRows > 0) {
+    return rendered.lines.slice(0, maxRows).map((line) => line.trimEnd()).join("\n").trim();
+  }
   const separator = settings.display.nativeJoin ?? "";
   const text = separator ? rendered.lines.join(separator) : rendered.lines[0] ?? "";
   return text.replace(/[\r\n]+/g, " ").trim();

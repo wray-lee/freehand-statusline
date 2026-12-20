@@ -48,9 +48,15 @@ export interface DisplayConfig {
   uiMaxLines: number;
   /**
    * Separator that joins the configured lines into the one line Freehand's status-line command
-   * shows. "" keeps only the first line.
+   * shows. "" keeps only the first line. Ignored while nativeLines > 0.
    */
   nativeJoin: string;
+  /**
+   * How many configured lines Freehand's status-line command prints on separate rows. 0 joins
+   * every line into one row (what Freehand before #862 shows); N prints the first N lines as
+   * they are, so a Freehand with max_lines support renders them as N rows.
+   */
+  nativeLines: number;
 }
 
 export interface Settings {

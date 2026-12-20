@@ -116,6 +116,39 @@ describe("native status-line payload", () => {
     expect(joined.startsWith(firstOnly.split(" · ")[0]!)).toBe(true);
   });
 
+  test("nativeLines prints that many configured lines on separate rows", () => {
+    const id = "20261220-101500-native1";
+    makeSession(id);
+    const settings = loadSettings().settings;
+    expect(settings.lines.filter((l) => l.length > 0).length).toBeGreaterThan(1);
+    expect(settings.display.nativeLines).toBe(0);                    // joined unless asked otherwise
+    // A line whose widgets have nothing to show renders empty, so count what actually reaches the row.
+    const sentinel = "\u0001";
+    const all = renderNativeStatusLine(payload({ session: id }), {
+      ...settings, display: { ...settings.display, nativeJoin: sentinel },
+    }, { width: 120 });
+    const rows = all.split(sentinel).length;
+    expect(rows).toBeGreaterThan(1);
+
+    const two = renderNativeStatusLine(payload({ session: id }), {
+      ...settings, display: { ...settings.display, nativeLines: 2 },
+    }, { width: 120 });
+    expect(two.split("\n").length).toBe(2);
+    expect(two).not.toContain(settings.display.nativeJoin);
+
+    // Asking for more rows than there are lines shows them all, never blank ones.
+    const many = renderNativeStatusLine(payload({ session: id }), {
+      ...settings, display: { ...settings.display, nativeLines: 9 },
+    }, { width: 120 });
+    expect(many.split("\n").length).toBe(rows);
+
+    // The first row is the first configured line, so a build without #862 stays useful.
+    const firstOnly = renderNativeStatusLine(payload({ session: id }), {
+      ...settings, display: { ...settings.display, nativeJoin: "" },
+    }, { width: 120 });
+    expect(two.split("\n")[0]).toBe(firstOnly);
+  });
+
   test("shows one line, never a newline, and nothing when it cannot render", () => {
     const id = "20261220-101500-native1";
     makeSession(id);
@@ -189,6 +222,24 @@ describe("install as Freehand's status-line command", () => {
     expect(cfg.status_line).toBe(true);
     expect(cfg.model).toBe("m");
     expect(statusReport().mode).toBe("none");
+  });
+
+  test("install writes max_lines only when rows were asked for", () => {
+    fs.writeFileSync(cfgPath(), JSON.stringify({ model: "m" }));
+    installFreehandHook({ method: "path", mode: "native" });
+    const plain = freehandConfig();
+    expect(plain.footer_command.max_lines).toBeUndefined();          // an older Freehand ignores it anyway
+
+    fs.writeFileSync(cfgPath(), JSON.stringify({ model: "m" }));
+    const own = path.join(process.env.XDG_CONFIG_HOME!, "freehand-statusline", "settings.json");
+    const settings = loadSettings().settings;
+    fs.mkdirSync(path.dirname(own), { recursive: true });
+    fs.writeFileSync(own, JSON.stringify({ ...settings, display: { ...settings.display, nativeLines: 3 } }));
+    installFreehandHook({ method: "path", mode: "native", config: own });
+    const cfg = freehandConfig();
+    expect(cfg.footer_command.max_lines).toBe(3);
+    expect(cfg.footer_command.command).toContain("status-line");
+    expect(cfg.model).toBe("m");
   });
 
   test("dry-run leaves the config untouched", () => {

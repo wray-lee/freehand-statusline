@@ -4,7 +4,8 @@
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { APP_NAME, cacheDir, freehandHome, loadSettings, ownConfigPath, saveSettings, defaultSettings, configExists } from "./config.ts";
+import { APP_NAME, NATIVE_LINES_MAX, cacheDir, freehandHome, loadSettings, ownConfigPath, saveSettings, defaultSettings,
+  configExists } from "./config.ts";
 import { readHookState } from "./state.ts";
 import { findFreehandTty } from "./output.ts";
 import type { InstallMode } from "./native.ts";
@@ -145,6 +146,8 @@ export interface NativeSupport {
   checked: boolean;
   /** Freehand has the user status-line command (`footer_command`, FreeHand #739). */
   supported: boolean;
+  /** Freehand reads `max_lines`, so the command may print several rows (FreeHand #862). */
+  maxLines: boolean;
   version: string | null;
   detail: string;
 }
@@ -156,7 +159,7 @@ export interface NativeSupport {
 export function detectNativeSupport(): NativeSupport {
   const { python } = freehandRuntime();
   if (!python) {
-    return { checked: false, supported: false, version: null, detail: "freehand not found on PATH" };
+    return { checked: false, supported: false, maxLines: false, version: null, detail: "freehand not found on PATH" };
   }
   const probe = [
     "import freehand",
@@ -167,6 +170,7 @@ export function detectNativeSupport(): NativeSupport {
     "    print(version); print('no')",
     "else:",
     "    print(version); print('yes' if hasattr(h, 'StatusLineCommand') else 'no')",
+    "    print('yes' if hasattr(h, 'MAX_STATUS_LINES') else 'no')",
   ].join("\n");
   try {
     const out = execFileSync(python, ["-c", probe], {
@@ -176,9 +180,11 @@ export function detectNativeSupport(): NativeSupport {
     }).trim().split("\n");
     const version = (out[0] ?? "").trim() || null;
     const supported = (out[1] ?? "").trim() === "yes";
+    const maxLines = (out[2] ?? "").trim() === "yes";
     return {
       checked: true,
       supported,
+      maxLines,
       version,
       detail: supported
         ? `Freehand ${version ?? "(unknown version)"} shows a status-line command`
@@ -188,9 +194,20 @@ export function detectNativeSupport(): NativeSupport {
     return {
       checked: false,
       supported: false,
+      maxLines: false,
       version: null,
       detail: `could not ask Freehand: ${err instanceof Error ? err.message : String(err)}`,
     };
+  }
+}
+
+/** `display.nativeLines` from the person's own settings: how many rows the command should print (0 = join). */
+function nativeLineCount(configPath?: string): number {
+  try {
+    const value = loadSettings(configPath).settings.display.nativeLines;
+    return Number.isFinite(value) && value > 0 ? Math.min(Math.floor(value), NATIVE_LINES_MAX) : 0;
+  } catch {
+    return 0;
   }
 }
 
@@ -514,11 +531,11 @@ export function installFreehandHook(opts: InstallOptions = {}): InstallOutcome {
   const raw = readFreehandConfigRaw();
   if (raw.error) {
     return { ok: false, configPath: freehandConfigPath(), hookCommand, events, changed, messages: [...messages, raw.error],
-      mode: "hooks", support: { checked: false, supported: false, version: null, detail: raw.error } };
+      mode: "hooks", support: { checked: false, supported: false, maxLines: false, version: null, detail: raw.error } };
   }
   const data = raw.data;
   const support = opts.mode === "hooks"
-    ? { checked: true, supported: false, version: null, detail: "hooks requested with --mode hooks" }
+    ? { checked: true, supported: false, maxLines: false, version: null, detail: "hooks requested with --mode hooks" }
     : detectNativeSupport();
   const useNative = opts.mode === "native" ? true : opts.mode === "hooks" ? false : support.supported;
   if (opts.mode === "native" && !support.supported) {
@@ -527,11 +544,19 @@ export function installFreehandHook(opts: InstallOptions = {}): InstallOutcome {
   }
   const statusLineCommand = useNative ? nativeCommand(method) : undefined;
   const refreshS = Number(opts.refreshS ?? 5) || 5;
+  const nativeLines = nativeLineCount(opts.config);
+  if (useNative && nativeLines > 1 && support.supported && !support.maxLines) {
+    messages.push(`${support.detail}, but this build shows the first status-line row only; the other `
+      + `${nativeLines - 1} lines are joined into it until Freehand has #862.`);
+  }
 
   if (useNative) {
     // Freehand runs this command itself: the first stdout line is the row above the footer (#739).
     // footer_command rather than status_line: a boolean status_line keeps its other meaning.
     data.footer_command = { command: statusLineCommand, timeout_s: 5, refresh_s: refreshS };
+    // Only when the person asked for more than one row: an older Freehand ignores the key and the
+    // command joins its lines into one row anyway.
+    if (nativeLines > 1) Object.assign(data.footer_command, { max_lines: nativeLines });
     changed.push("footer_command");
     // The hooks would render a second, stale row; a previous install's hooks go.
     if (data.hooks && typeof data.hooks === "object" && !Array.isArray(data.hooks)) {

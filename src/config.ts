@@ -8,6 +8,8 @@ import type { DisplayConfig, PowerlineConfig, Settings, WidgetItem } from "./typ
 
 export const CURRENT_VERSION = 3;
 export const APP_NAME = "freehand-statusline";
+/** Rows Freehand's status-line command can print at once (FreeHand #862 clamps footer_command.max_lines). */
+export const NATIVE_LINES_MAX = 10;
 
 export function homeDir(): string {
   return process.env.HOME || os.homedir();
@@ -54,6 +56,7 @@ export const DEFAULT_DISPLAY: DisplayConfig = {
   ui: true,
   uiMaxLines: 0,
   nativeJoin: " · ",
+  nativeLines: 0,
 };
 
 export const DEFAULT_POWERLINE: PowerlineConfig = {
@@ -223,6 +226,9 @@ export function normalizeSettings(raw: unknown, source?: string): Settings {
       ui: d.ui === undefined ? DEFAULT_DISPLAY.ui : Boolean(d.ui),
       uiMaxLines: typeof d.uiMaxLines === "number" && d.uiMaxLines >= 0 ? d.uiMaxLines : DEFAULT_DISPLAY.uiMaxLines,
       nativeJoin: typeof d.nativeJoin === "string" ? d.nativeJoin : DEFAULT_DISPLAY.nativeJoin,
+      nativeLines: typeof d.nativeLines === "number" && Number.isFinite(d.nativeLines) && d.nativeLines > 0
+        ? Math.min(Math.floor(d.nativeLines), NATIVE_LINES_MAX)
+        : DEFAULT_DISPLAY.nativeLines,
     };
   }
   if (isObj(raw.installation)) out.installation = raw.installation;
