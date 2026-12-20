@@ -14,7 +14,9 @@ import {
   saveSettings,
 } from "./config.ts";
 import { hookMain, parseEvent, runHook } from "./hook.ts";
+import { parseNativePayload, readNativeStdin, renderNativeStatusLine, type InstallMode } from "./native.ts";
 import {
+  detectNativeSupport,
   doctorChecks,
   installFreehandHook,
   installUiBridge,
@@ -54,10 +56,11 @@ function usage(): void {
 
 Usage:
   freehand-statusline                      open the configuration TUI (same as tui)
-  freehand-statusline hook                 run as a Freehand hook (reads the event JSON on stdin)
+  freehand-statusline status-line          run as Freehand's status-line command (payload JSON on stdin)
+  freehand-statusline hook                 run as a Freehand hook (older Freehand; event JSON on stdin)
   freehand-statusline tui                  open the configuration TUI
-  freehand-statusline install [options]    wire the hooks into ~/.freehand/config.json
-  freehand-statusline uninstall            remove the hooks from ~/.freehand/config.json
+  freehand-statusline install [options]    wire the status line into ~/.freehand/config.json
+  freehand-statusline uninstall            remove it from ~/.freehand/config.json
   freehand-statusline status               show hook + config status and the latest cached line
   freehand-statusline doctor               check the installation and environment
   freehand-statusline preview [--line N]   render a preview with sample data (no session needed)
@@ -69,6 +72,8 @@ Usage:
 Options:
   --config <path>     use another settings.json
   --method <m>        install method: auto (bunx), pinned (global bun), path (absolute bun entry)
+  --mode <m>          install mode: auto (native when Freehand has it), native, hooks
+  --refresh <s>       seconds between idle refreshes of the status line (native mode; 0 = on events only)
   --events <a,b>      hook events to install (default: on_session_start,post_bash,post_turn)
   --no-detached       run the hook inline instead of backgrounding it
   --with-tmux         enable tmux user-option updates
@@ -92,6 +97,26 @@ function hasFlag(args: string[], flag: string): boolean {
 
 function cmdHook(args: string[]): number {
   return hookMain(argValue(args, "--config"));
+}
+
+/**
+ * Freehand's own status-line command (FreeHand #739): read the payload, print one line.
+ * Always exits 0 with a single line (or nothing), so a broken render never fails a turn.
+ */
+function cmdStatusLine(args: string[]): number {
+  const payload = parseNativePayload(readNativeStdin());
+  try {
+    const loaded = loadSettings(argValue(args, "--config"));
+    const width = Number(argValue(args, "--width")) || undefined;
+    const line = renderNativeStatusLine(payload, loaded.settings, { width });
+    if (line) out(line);
+  } catch (error) {
+    // Nothing on stdout: Freehand clears the row instead of showing an error inside it.
+    if (process.env.FREEHAND_STATUSLINE_DEBUG) {
+      err(`status-line: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  return 0;
 }
 
 // ---- styled output ---------------------------------------------------------------------------------------------- //
@@ -150,8 +175,16 @@ function cmdInstall(args: string[]): number {
   const eventsRaw = argValue(args, "--events");
   const events = eventsRaw ? eventsRaw.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
   const explicitConfig = argValue(args, "--config");
+  const mode = (argValue(args, "--mode") as InstallMode) || "auto";
+  if (!["auto", "native", "hooks"].includes(mode)) {
+    err(`Unknown --mode ${mode}; use auto, native or hooks.`);
+    return 1;
+  }
+  const refreshRaw = argValue(args, "--refresh");
   const res = installFreehandHook({
     method,
+    mode,
+    refreshS: refreshRaw === undefined ? undefined : Number(refreshRaw) || 0,
     events,
     detached: !hasFlag(args, "--no-detached"),
     dryRun,
@@ -168,12 +201,19 @@ function cmdInstall(args: string[]): number {
 
   const version = packageVersion();
   out("");
-  out(`  ${cyan("◆")} ${bold(`freehand-statusline ${version}`)} ${dim("·")} ${dryRun ? yellow("dry run") : green("installed")} ${dim("as a Freehand hook")}`);
+  const channel = res.mode === "native" ? "Freehand's status-line command" : "Freehand hooks";
+  out(`  ${cyan("◆")} ${bold(`freehand-statusline ${version}`)} ${dim("·")} ${dryRun ? yellow("dry run") : green("installed")} ${dim(`via ${channel}`)}`);
   out("");
 
   // One row per thing that happened.
-  const evText = res.events.map((e) => cyan(e)).join(dim(", "));
-  out(statusRow(true, "Hooks", evText));
+  if (res.mode === "native") {
+    out(statusRow(res.support.supported, "Status line", `${cyan("footer_command")} ${dim(`(refresh ${res.refreshS ?? 0}s)`)}`));
+    out(statusRow(res.support.supported, "Freehand", res.support.detail));
+  } else {
+    const evText = res.events.map((e) => cyan(e)).join(dim(", "));
+    out(statusRow(true, "Hooks", evText));
+    out(statusRow(false, "Freehand", res.support.detail));
+  }
   const cfgNote = res.configCreated ? "new file" : "other settings untouched";
   out(statusRow(true, "Freehand config", `${displayPath(res.configPath)} ${dim(`(${cfgNote})`)}`));
   if (res.importedFrom) {
@@ -218,7 +258,8 @@ function cmdInstall(args: string[]): number {
   out("");
   out(`  ${bold("Next")}`);
   out(`    Restart Freehand, then send a message.`);
-  out(`    The status line appears in the Freehand terminal's title.`);
+  if (res.mode === "native") out(`    The first status line appears above the terminal footer.`);
+  out(`    The status line${res.mode === "native" ? " also" : ""} appears in the Freehand terminal's title.`);
   out(`    ${dim("Configure:")} ${cyan(bunxCommand())} ${dim("(TUI)")}`);
   out(`    ${dim("Check:    ")} ${cyan("freehand-statusline status")} ${dim("· --with-tmux for tmux options")}`);
   out("");
@@ -253,7 +294,9 @@ function cmdUninstall(): number {
 function cmdStatus(args: string[]): number {
   const r = statusReport();
   out(`freehand-statusline ${VERSION}`);
-  out(`  hook installed : ${r.installed ? `yes (${r.events.join(", ")})` : "no"}`);
+  out(`  channel        : ${r.mode === "native" ? "status-line command (footer_command)" : r.mode === "hooks"
+    ? `hooks (${r.events.join(", ")})` : "not installed"}`);
+  if (r.statusLineCommand) out(`  status command : ${r.statusLineCommand}`);
   if (r.hookCommand) out(`  hook command   : ${r.hookCommand}`);
   if (Object.keys(r.otherHooks).length > 0) {
     out(`  other hooks    : ${Object.entries(r.otherHooks).map(([k, v]) => `${k}=${v}`).join(", ")}`);
@@ -263,7 +306,9 @@ function cmdStatus(args: string[]): number {
   out(`  cache dir      : ${r.cacheDir}`);
   out(`  hook runs      : ${r.hookRuns}${r.lastRun ? ` (last ${r.lastRun})` : ""}`);
   const ui = uiBridgeStatus();
-  out(`  freehand UI    : ${ui.patched ? `patched (${ui.tuiPath})` : ui.ok ? "not patched" : ui.message}`);
+  out(`  freehand UI    : ${ui.patched ? `patched (${ui.tuiPath}) — no longer needed` : ui.ok ? "not patched" : ui.message}`);
+  const support = detectNativeSupport();
+  out(`  native support : ${support.supported ? "yes" : "no"} ${dim(`(${support.detail})`)}`);
   if (r.record) out(`  install record : ${r.record.method}, v${r.record.version}, ${r.record.installedAt}`);
   const cached = readCached();
   if (cached) {
@@ -463,6 +508,9 @@ export function main(argv: string[]): number {
     return 0;
   }
   switch (cmd) {
+    case "status-line":
+    case "statusline":
+      return cmdStatusLine(args);
     case "hook":
       return cmdHook(args);
     case "install":

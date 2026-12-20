@@ -4,7 +4,7 @@
 
 **A customizable, [ccstatusline](https://github.com/sirmalloc/ccstatusline)-style status line for [Freehand](https://github.com/microsoft/FreeHand)**
 
-Model · thinking effort · context window · cache hit rate · git branch · session clock — delivered by a Freehand **hook**, configured with a TUI, installed with **one `bunx` command**.
+Model · thinking effort · context window · cache hit rate · git branch · session clock — shown by Freehand's own **status-line command**, configured with a TUI, installed with **one `bunx` command** (hooks for older Freehand builds).
 
 ```bash
 bunx -y github:wray-lee/freehand-statusline install
@@ -16,20 +16,29 @@ bunx -y github:wray-lee/freehand-statusline install
 
 ---
 
-## Why a hook?
+## Two channels, one renderer
 
-Freehand (`freehand 0.1.5`) has no external `statusLine.command` like Claude Code. It does have
-[hooks](https://github.com/freehand-ai/freehand): commands listed under `"hooks"` in
-`~/.freehand/config.json` that Freehand runs on lifecycle events, receiving a JSON event on stdin.
+Freehand can show a line above its terminal footer (`status_line` / `footer_command`, issue #697,
+merged in #739). `freehand-statusline` is that command: it reads the JSON payload Freehand writes on
+stdin (`session`, `cwd`, `model`, `provider`, `effort`, `last_context_tokens`, `context_window`,
+`input_tokens`, `output_tokens`, `cost_usd`, `elapsed_s`, `status`), renders your widgets and prints
+one line — ANSI colors kept, clipped by Freehand to the terminal width.
 
-`freehand-statusline` installs itself as hooks on `on_session_start`, `post_bash` and `post_turn`.
-On every event it reads the live session (`~/.freehand/sessions/<id>/.state/meta.json`,
-`session.json`, `config.json`, `log/journal.jsonl`), renders your configured widgets, and publishes
-the result where you can see it:
+Freehand builds that predate #739 have no such command, only
+[hooks](https://github.com/freehand-ai/freehand): commands under `"hooks"` in `~/.freehand/config.json`
+that run on `on_session_start`, `post_bash` and `post_turn`. For those, the same installer wires the
+same renderer as hooks; it reads the live session (`~/.freehand/sessions/<id>/.state/meta.json`,
+`session.json`, `config.json`, `log/journal.jsonl`) on each event.
+
+`install` asks the installed Freehand which it has (`--mode auto`, the default) and configures that
+one; `--mode native` or `--mode hooks` overrides the choice. The hooks stay available for web,
+desktop and headless use, where Freehand has no footer. Either way the result is published where you
+can see it:
 
 | Channel | What it shows | How |
 | --- | --- | --- |
-| **Inside Freehand's footer** (default) | all configured lines, colored, wrapped to the terminal | small reversible patch to Freehand's `tui.py` (`install-ui`) |
+| **Above Freehand's footer** (native) | all configured lines, colored, clipped to the terminal | Freehand's own status-line command (`footer_command`) |
+| **Inside Freehand's footer** (older builds) | all configured lines, colored, wrapped to the terminal | small reversible patch to Freehand's `tui.py` (`install-ui`) |
 | **Terminal title** (default) | up to 4 compact lines joined with `·` | OSC 2 written to the Freehand process's tty |
 | **tmux status bar** (opt-in) | 1–3 lines or everything joined | `tmux set-option @freehand_statusline*` |
 | **Cache files** (default) | full ANSI + plain lines | `~/.cache/freehand-statusline/latest.{txt,ansi,json}` |
@@ -82,11 +91,24 @@ bun run src/cli.ts install --method path      # or wire the hooks at this checko
 
 ## What gets installed
 
-`freehand-statusline install` is careful: it only touches the `hooks` key of
-`~/.freehand/config.json` and leaves everything else (model, providers, MCP servers, your other
-hooks) exactly as it was. The hook entry is a small POSIX `sh` wrapper that returns in ~5 ms
-(Freehand waits for the hook process itself), reads the event into a temp file, and runs the
-renderer in the background:
+`freehand-statusline install` is careful: it writes one key of `~/.freehand/config.json` and leaves
+everything else (model, providers, MCP servers, your other hooks) exactly as it was.
+
+On a Freehand with the status-line command it writes:
+
+```json
+"footer_command": { "command": "bunx -y freehand-statusline@latest status-line", "timeout_s": 5, "refresh_s": 5 }
+```
+
+`footer_command` rather than `status_line` on purpose: a `status_line` key can also be the older
+boolean (a note the model sees in a session's own `config.json`), and an object there would change
+that meaning for new sessions. `refresh_s` is the idle refresh in seconds (`0` = only on events,
+session start and after each turn). Moving to this channel removes hooks written by an earlier
+install, so nothing draws a second, stale row.
+
+On an older Freehand it writes hooks instead. The hook entry is a small POSIX `sh` wrapper that
+returns in ~5 ms (Freehand waits for the hook process itself), reads the event into a temp file, and
+runs the renderer in the background:
 
 ```sh
 sh -c 'd=$(mktemp "${TMPDIR:-/tmp}/fhs.XXXXXX") && cat > "$d" && { (bun ~/.local/share/freehand-statusline/hook.js hook < "$d" >/dev/null 2>&1; rm -f "$d") & }'
@@ -98,15 +120,18 @@ never need the network or a package manager.
 
 ### Install methods
 
-| `--method` | Hook command | Use when |
+| `--method` | Command written (either channel) | Use when |
 | --- | --- | --- |
-| `auto` (default) | local copy for bunx/npx, otherwise `bunx -y freehand-statusline@latest hook` | Usually right |
-| `copy` | `bun ~/.local/share/freehand-statusline/hook.js hook` | Always local, zero network |
-| `path` | `bun /abs/path/to/cli.ts hook` | Developing from a checkout |
-| `pinned` | `freehand-statusline hook` | Installed globally with `bun add -g freehand-statusline` |
+| `auto` (default) | local copy for bunx/npx, otherwise `bunx -y freehand-statusline@latest` | Usually right |
+| `copy` | `bun ~/.local/share/freehand-statusline/hook.js` | Always local, zero network |
+| `path` | `bun /abs/path/to/cli.ts` | Developing from a checkout |
+| `pinned` | `freehand-statusline` | Installed globally with `bun add -g freehand-statusline` |
 
-Other options: `--events on_session_start,post_bash,post_turn`, `--no-detached`,
-`--with-tmux`, `--rewrite-config`, `--dry-run`, `--config <path>`.
+The native channel appends `status-line`, the hook channel `hook`.
+
+Other options: `--mode auto|native|hooks`, `--refresh <seconds>` (native idle refresh),
+`--events on_session_start,post_bash,post_turn`, `--no-detached`, `--no-ui`, `--with-tmux`,
+`--rewrite-config`, `--dry-run`, `--config <path>`.
 
 ## tmux status bar
 
@@ -282,10 +307,11 @@ Keyboard: `↑↓`/`j`/`k` move · `←→` cycle values · `Enter` open/toggle 
 
 ```
 freehand-statusline                      open the configuration TUI
-freehand-statusline hook                 run as a hook (JSON event on stdin)
-freehand-statusline install [options]    wire hooks into ~/.freehand/config.json
-freehand-statusline uninstall            remove them
-freehand-statusline status               hook/config state + latest cached line
+freehand-statusline status-line          run as Freehand's status-line command (payload JSON on stdin)
+freehand-statusline hook                 run as a hook (older Freehand; event JSON on stdin)
+freehand-statusline install [options]    wire the status line into ~/.freehand/config.json
+freehand-statusline uninstall            remove it (command and/or hooks)
+freehand-statusline status               live channel, config state + latest cached line
 freehand-statusline doctor               environment and installation checks
 freehand-statusline preview [--line N]   render sample data
 freehand-statusline render [--json]      render the latest live session once

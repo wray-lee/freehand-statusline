@@ -7,10 +7,12 @@ import * as path from "node:path";
 import { APP_NAME, cacheDir, freehandHome, loadSettings, ownConfigPath, saveSettings, defaultSettings, configExists } from "./config.ts";
 import { readHookState } from "./state.ts";
 import { findFreehandTty } from "./output.ts";
+import type { InstallMode } from "./native.ts";
 
 export const MANAGED_EVENTS = ["on_session_start", "post_bash", "post_turn"] as const;
 export type ManagedEvent = (typeof MANAGED_EVENTS)[number];
 const MARKER = "freehand-statusline";
+const NATIVE_MARKER = "freehand-statusline";
 const PKG = "freehand-statusline@latest";
 
 export type InstallMethod = "auto" | "pinned" | "path" | "copy";
@@ -23,6 +25,8 @@ export interface InstallRecord {
   detached: boolean;
   installedAt: string;
   version: string;
+  /** native: Freehand's own status-line command; hooks: the fallback for older Freehand builds. */
+  mode?: "native" | "hooks";
 }
 
 export function installRecordPath(): string {
@@ -134,6 +138,91 @@ export function wrapperCommand(command: string, detached: boolean): string {
     'p=$(sed -n "s/^PPid:[[:space:]]*//p" "/proc/$p/status" 2>/dev/null); i=$((i + 1)); done; ' +
     'case "$t" in /dev/pts/*|/dev/tty*) ;; *) t= ;; esac;';
   return `d=$(mktemp "\${TMPDIR:-/tmp}/fhs.XXXXXX") && cat > "$d" && { ${ttyLookup} (FREEHAND_STATUSLINE_TTY="$t" ${command} < "$d" >/dev/null 2>&1; rm -f "$d") & }`;
+}
+
+export interface NativeSupport {
+  /** Whether Freehand was found and could be asked. */
+  checked: boolean;
+  /** Freehand has the user status-line command (`footer_command`, FreeHand #739). */
+  supported: boolean;
+  version: string | null;
+  detail: string;
+}
+
+/**
+ * Ask the installed Freehand whether it takes a status-line command. The probe imports the
+ * package's own hooks module, so it answers from the code that will actually run.
+ */
+export function detectNativeSupport(): NativeSupport {
+  const { python } = freehandRuntime();
+  if (!python) {
+    return { checked: false, supported: false, version: null, detail: "freehand not found on PATH" };
+  }
+  const probe = [
+    "import freehand",
+    "version = getattr(freehand, '__version__', '')",
+    "try:",
+    "    import freehand.hooks as h",
+    "except Exception:",
+    "    print(version); print('no')",
+    "else:",
+    "    print(version); print('yes' if hasattr(h, 'StatusLineCommand') else 'no')",
+  ].join("\n");
+  try {
+    const out = execFileSync(python, ["-c", probe], {
+      encoding: "utf-8",
+      timeout: 10000,
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim().split("\n");
+    const version = (out[0] ?? "").trim() || null;
+    const supported = (out[1] ?? "").trim() === "yes";
+    return {
+      checked: true,
+      supported,
+      version,
+      detail: supported
+        ? `Freehand ${version ?? "(unknown version)"} shows a status-line command`
+        : `Freehand ${version ?? "(unknown version)"} predates the status-line command (#739); using hooks`,
+    };
+  } catch (err) {
+    return {
+      checked: false,
+      supported: false,
+      version: null,
+      detail: `could not ask Freehand: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}
+
+/** The command Freehand runs for `footer_command`, by install method. */
+export function nativeCommand(method: InstallMethod): string {
+  if (method === "copy") {
+    const bun = process.env.BUN_PATH || "bun";
+    return `${bun} ${shellQuote(path.join(localInstallDir(), "hook.js"))} status-line`;
+  }
+  if (method === "path") {
+    const bun = process.env.BUN_PATH || "bun";
+    return `${bun} ${shellQuote(cliEntryPath())} status-line`;
+  }
+  if (method === "pinned") return "freehand-statusline status-line";
+  return `bunx -y ${PKG} status-line`;
+}
+
+export function isManagedStatusLine(entry: unknown): boolean {
+  if (typeof entry === "string") return entry.includes(NATIVE_MARKER) && entry.includes("status-line");
+  if (entry && typeof entry === "object") {
+    const cmd = (entry as any).command;
+    return typeof cmd === "string" && cmd.includes(NATIVE_MARKER) && cmd.includes("status-line");
+  }
+  return false;
+}
+
+/** Read the status-line command Freehand will run, if it is ours. */
+export function readStatusLine(data: Record<string, any>): { configured: boolean; command: string | null } {
+  const entry = data.footer_command ?? (typeof data.status_line === "object" ? data.status_line : undefined);
+  if (!isManagedStatusLine(entry)) return { configured: false, command: null };
+  const command = typeof entry === "string" ? entry : String((entry as any).command ?? "");
+  return { configured: true, command };
 }
 
 export function isManagedHook(entry: unknown): boolean {
@@ -355,6 +444,8 @@ export function uninstallUiBridge(): UiBridgeStatus {
 }
 
 export interface InstallOptions {
+  /** native: footer_command only; hooks: hooks only; auto: footer_command when Freehand has it. */
+  mode?: InstallMode;
   method?: InstallMethod;
   events?: string[];
   detached?: boolean;
@@ -370,6 +461,11 @@ export interface InstallOutcome {
   configPath: string;
   hookCommand: string;
   events: string[];
+  /** Which channel was wired: Freehand's own status-line command, or the hook fallback. */
+  mode: "native" | "hooks";
+  support: NativeSupport;
+  statusLineCommand?: string;
+  refreshS?: number;
   changed: string[];
   messages: string[];
   method?: InstallMethod;
@@ -417,33 +513,67 @@ export function installFreehandHook(opts: InstallOptions = {}): InstallOutcome {
 
   const raw = readFreehandConfigRaw();
   if (raw.error) {
-    return { ok: false, configPath: freehandConfigPath(), hookCommand, events, changed, messages: [...messages, raw.error] };
+    return { ok: false, configPath: freehandConfigPath(), hookCommand, events, changed, messages: [...messages, raw.error],
+      mode: "hooks", support: { checked: false, supported: false, version: null, detail: raw.error } };
   }
   const data = raw.data;
-  const hooks = data.hooks && typeof data.hooks === "object" && !Array.isArray(data.hooks) ? { ...(data.hooks as Record<string, unknown>) } : {};
-
-  for (const ev of events) {
-    const existing = hooks[ev];
-    const list = Array.isArray(existing) ? existing.slice() : existing === undefined ? [] : [existing];
-    const kept = list.filter((e) => !isManagedHook(e));
-    const entry = detached ? { command: hookCommand, timeout_s: 15 } : hookCommand;
-    kept.push(entry);
-    hooks[ev] = kept;
-    if (kept.length !== list.length || list.length === 0) changed.push(ev);
+  const support = opts.mode === "hooks"
+    ? { checked: true, supported: false, version: null, detail: "hooks requested with --mode hooks" }
+    : detectNativeSupport();
+  const useNative = opts.mode === "native" ? true : opts.mode === "hooks" ? false : support.supported;
+  if (opts.mode === "native" && !support.supported) {
+    messages.push(`${support.detail}. The status-line command is written anyway; it shows nothing until Freehand `
+      + "is updated to a build with #739.");
   }
-  data.hooks = hooks;
+  const statusLineCommand = useNative ? nativeCommand(method) : undefined;
+  const refreshS = Number(opts.refreshS ?? 5) || 5;
+
+  if (useNative) {
+    // Freehand runs this command itself: the first stdout line is the row above the footer (#739).
+    // footer_command rather than status_line: a boolean status_line keeps its other meaning.
+    data.footer_command = { command: statusLineCommand, timeout_s: 5, refresh_s: refreshS };
+    changed.push("footer_command");
+    // The hooks would render a second, stale row; a previous install's hooks go.
+    if (data.hooks && typeof data.hooks === "object" && !Array.isArray(data.hooks)) {
+      const hooks = { ...(data.hooks as Record<string, unknown>) };
+      for (const ev of Object.keys(hooks)) {
+        const existing = hooks[ev];
+        const list = Array.isArray(existing) ? existing : existing === undefined ? [] : [existing];
+        const kept = list.filter((e) => !isManagedHook(e));
+        if (kept.length === 0) delete hooks[ev];
+        else hooks[ev] = kept;
+      }
+      if (Object.keys(hooks).length === 0) delete data.hooks;
+      else data.hooks = hooks;
+      changed.push("hooks (managed entries removed)");
+    }
+  } else {
+    const hooks = data.hooks && typeof data.hooks === "object" && !Array.isArray(data.hooks)
+      ? { ...(data.hooks as Record<string, unknown>) } : {};
+    for (const ev of events) {
+      const existing = hooks[ev];
+      const list = Array.isArray(existing) ? existing.slice() : existing === undefined ? [] : [existing];
+      const kept = list.filter((e) => !isManagedHook(e));
+      const entry = detached ? { command: hookCommand, timeout_s: 15 } : hookCommand;
+      kept.push(entry);
+      hooks[ev] = kept;
+      if (kept.length !== list.length || list.length === 0) changed.push(ev);
+    }
+    data.hooks = hooks;
+  }
   if (!raw.exists) changed.push("config.json (created)");
 
   if (!opts.dryRun) {
     writeFreehandConfig(data);
     writeInstallRecord({
       method,
-      command,
+      command: statusLineCommand ?? command,
       hookCommand,
-      events,
+      events: useNative ? [] : events,
       detached,
       installedAt: new Date().toISOString(),
       version: packageVersion(),
+      mode: useNative ? "native" : "hooks",
     });
   }
 
@@ -472,7 +602,18 @@ export function installFreehandHook(opts: InstallOptions = {}): InstallOutcome {
     }
   }
   let ui: UiBridgeStatus | undefined;
-  if (opts.ui !== false && !opts.dryRun) {
+  if (useNative) {
+    // Freehand draws the row itself now; a patch from an older install would draw a second one.
+    const st = uiBridgeStatus();
+    if (st.patched && !opts.dryRun) {
+      const removed = uninstallUiBridge();
+      messages.push(removed.ok ? "Removed the older footer patch; Freehand shows the row itself now."
+        : `Could not remove the older footer patch: ${removed.message}`);
+      ui = { ...removed, patched: false };
+    } else {
+      ui = { ...st, patched: opts.dryRun ? st.patched : false };
+    }
+  } else if (opts.ui !== false && !opts.dryRun) {
     ui = installUiBridge();
     if (ui.ok) messages.push(ui.message);
     else messages.push(`UI status line not added: ${ui.message} (hooks still work via the terminal title)`);
@@ -496,6 +637,10 @@ export function installFreehandHook(opts: InstallOptions = {}): InstallOutcome {
     importedFrom,
     configCreated: cfgCreated,
     ui,
+    mode: useNative ? "native" : "hooks",
+    support,
+    statusLineCommand,
+    refreshS: useNative ? refreshS : undefined,
   };
 }
 
@@ -505,6 +650,14 @@ export function uninstallFreehandHook(): { ok: boolean; messages: string[] } {
   if (raw.error) return { ok: false, messages: [raw.error] };
   if (!raw.exists) return { ok: true, messages: ["No Freehand config.json found; nothing to remove."] };
   const data = raw.data;
+  const before = JSON.stringify(data);          // raw.data is mutated below; compare to its state on disk
+  let commandRemoved = false;
+  for (const key of ["footer_command", "status_line"]) {
+    if (isManagedStatusLine(data[key])) {
+      delete data[key];
+      commandRemoved = true;
+    }
+  }
   if (data.hooks && typeof data.hooks === "object" && !Array.isArray(data.hooks)) {
     const hooks = { ...(data.hooks as Record<string, unknown>) };
     let removed = 0;
@@ -523,11 +676,13 @@ export function uninstallFreehandHook(): { ok: boolean; messages: string[] } {
     }
     if (Object.keys(hooks).length === 0) delete data.hooks;
     else data.hooks = hooks;
-    writeFreehandConfig(data);
-    messages.push(removed > 0 ? `Removed ${removed} freehand-statusline hook(s).` : "No freehand-statusline hooks were configured.");
-  } else {
-    messages.push("No hooks in Freehand config; nothing to remove.");
+    if (removed > 0) messages.push(`Removed ${removed} freehand-statusline hook(s).`);
+  } else if (!commandRemoved) {
+    messages.push("No freehand-statusline hook or status-line command was configured.");
   }
+  if (commandRemoved) messages.push("Removed the freehand-statusline status-line command (footer_command).");
+  if (JSON.stringify(data) === before) messages.push("Nothing else to remove.");
+  else writeFreehandConfig(data);
   try {
     fs.unlinkSync(installRecordPath());
   } catch {
@@ -539,6 +694,9 @@ export function uninstallFreehandHook(): { ok: boolean; messages: string[] } {
 export interface StatusReport {
   installed: boolean;
   hookCommand: string | null;
+  /** The channel actually wired now. */
+  mode: "native" | "hooks" | "none";
+  statusLineCommand: string | null;
   events: string[];
   otherHooks: Record<string, number>;
   configExists: boolean;
@@ -589,9 +747,12 @@ export function statusReport(): StatusReport {
   const loaded = loadSettings();
   const state = readHookState();
   const last = state?.last;
+  const statusLine = readStatusLine(raw.data);
   return {
     installed,
     hookCommand,
+    mode: statusLine.configured ? "native" : installed ? "hooks" : "none",
+    statusLineCommand: statusLine.command,
     events,
     otherHooks,
     configExists: raw.exists && !raw.error,
@@ -622,9 +783,17 @@ export function doctorChecks(): DoctorCheck[] {
   });
   const st = statusReport();
   checks.push({
-    name: "hook installed",
-    ok: st.installed,
-    detail: st.installed ? `${st.events.join(", ")} — ${st.hookCommand}` : "run `freehand-statusline install`",
+    name: "installed",
+    ok: st.mode !== "none",
+    detail: st.mode === "native" ? `status-line command — ${st.statusLineCommand}`
+      : st.mode === "hooks" ? `hooks (${st.events.join(", ")}) — ${st.hookCommand}`
+        : "run `freehand-statusline install`",
+  });
+  const support = detectNativeSupport();
+  checks.push({
+    name: "status-line support",
+    ok: true,
+    detail: support.detail,
   });
   const loaded = loadSettings();
   checks.push({

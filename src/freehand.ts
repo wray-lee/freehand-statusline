@@ -192,12 +192,14 @@ export function readFreehandSession(
   const journal = summarizeJournal(path.join(dir, "log", "journal.jsonl"));
 
   const cwd = event.cwd || session.cwd || cwdFallback || process.cwd();
-  const modelName = String(config.model || "unknown");
-  const effort = config.reasoning_effort ?? null;
-  const window = Number(config.context_window) || null;
-  const lastContext = Number(meta.last_context_tokens) || 0;
-  const totalInput = Number(meta.input_tokens) || 0;
-  const totalOutput = Number(meta.output_tokens) || 0;
+  // A status_line payload (FreeHand #739) carries the live values; meta.json is what a hook last saw.
+  const pick = (live: unknown, stored: unknown) => (live !== undefined && live !== null ? live : stored);
+  const modelName = String(pick(event.model, config.model) || "unknown");
+  const effort = pick(event.effort, config.reasoning_effort) ?? null;
+  const window = Number(pick(event.context_window, config.context_window)) || null;
+  const lastContext = Number(pick(event.last_context_tokens, meta.last_context_tokens)) || 0;
+  const totalInput = Number(pick(event.input_tokens, meta.input_tokens)) || 0;
+  const totalOutput = Number(pick(event.output_tokens, meta.output_tokens)) || 0;
   const cachedTotal = Number(meta.cached_tokens) || 0;
   const cacheWriteTotal = Number(meta.cache_write_tokens) || 0;
   const reasoningTotal = Number(meta.reasoning_tokens) || 0;
@@ -209,7 +211,9 @@ export function readFreehandSession(
   const lastOutput = Number(lastCall?.output_tokens ?? 0) || 0;
   const lastUncached = Math.max(0, lastInput - lastCached - lastCacheWrite);
 
-  const costKnown = meta.cost_known !== false && typeof meta.cost_usd === "number";
+  const liveCost = pick(event.cost_usd, undefined);
+  const costKnown = liveCost !== undefined ? typeof liveCost === "number"
+    : meta.cost_known !== false && typeof meta.cost_usd === "number";
   const elapsedS = Number(meta.elapsed_s ?? event.elapsed_s) || 0;
   const t0 = Number(meta.t0) || 0;
   const nowSec = Date.now() / 1000;
@@ -218,12 +222,12 @@ export function readFreehandSession(
   const totalLatency = Number(meta.model_latency_s) || 0;
 
   const usedPct = window && lastContext ? Math.min(100, (lastContext / window) * 100) : null;
-  const status = String(event.event === "post_turn" ? (event.status ?? meta.status ?? "idle") : (meta.status ?? "idle"));
+  const status = String(event.status ?? (event.event === "post_turn" ? meta.status ?? "idle" : meta.status ?? "idle"));
 
   const extras: FreehandExtras = {
     session: sessionId,
     sessionShort: sessionId.length > 18 ? sessionId.slice(-18) : sessionId,
-    provider: String(config.provider ?? ""),
+    provider: String(pick(event.provider, config.provider) ?? ""),
     auth: String(meta.auth ?? config.auth ?? ""),
     apiBase: String(config.api_base ?? ""),
     status,
@@ -273,7 +277,7 @@ export function readFreehandSession(
     version: String(meta.version ?? ""),
     effort: { level: effort },
     cost: {
-      total_cost_usd: costKnown ? Number(meta.cost_usd) || 0 : undefined,
+      total_cost_usd: costKnown ? Number(liveCost ?? meta.cost_usd) || 0 : undefined,
       total_duration_ms: Math.round(liveElapsed * 1000),
     },
     context_window: {

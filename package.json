@@ -1,6 +1,6 @@
 {
   "name": "freehand-statusline",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A customizable ccstatusline-style status line for Freehand, installed as a hook with one bunx command.",
   "type": "module",
   "bin": {

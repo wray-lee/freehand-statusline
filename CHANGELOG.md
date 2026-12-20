@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Native Freehand status line**: `freehand-statusline status-line` is Freehand's own
+  `footer_command` (#739): it reads Freehand's JSON payload on stdin and prints one line, ANSI kept.
+  `install` detects the Freehand it finds (`--mode auto`) and writes `footer_command`
+  (`timeout_s: 5`, `refresh_s: 5`, `--refresh` to change) instead of hooks, or keeps hooks for an
+  older build; `--mode native|hooks` overrides. `footer_command` is used rather than `status_line`
+  so a boolean `status_line` keeps its other meaning. Moving to the native channel removes hooks a
+  previous install wrote (they would draw a second row) and the old `tui.py` footer patch.
+  `uninstall` removes the command too; `status` and `doctor` name the live channel and whether
+  Freehand supports it. `freehand-statusline v0.1.0` is kept on the `v0.1.0` branch.
+
 - **New default layout (emoji)**: the built-in default is now the emoji layout with ` │ `
   separators — `🤖 model │ 🧠 thinking-effort │ 🆔 session`,
   `📊 context-bar │ 🪙 tokens-total │ 📤 tokens-output │ 🎯 cache-hit-rate`,
