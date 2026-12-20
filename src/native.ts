@@ -112,9 +112,11 @@ export function renderNativeStatusLine(
     };
   }
   const rendered = renderAllLines(settings, context);
-  const first = rendered.lines[0] ?? "";
-  // Freehand shows the first line it is given and clips to the terminal width itself.
-  return first.replace(/[\r\n]+/g, " ").trim();
+  // Freehand shows the first line it is given and clips to the terminal width itself, so the other
+  // configured lines are joined onto it instead of being dropped.
+  const separator = settings.display.nativeJoin ?? "";
+  const text = separator ? rendered.lines.join(separator) : rendered.lines[0] ?? "";
+  return text.replace(/[\r\n]+/g, " ").trim();
 }
 
 /** Read the whole payload Freehand writes on stdin (it closes it, so this is one blocking read). */

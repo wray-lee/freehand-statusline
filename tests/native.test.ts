@@ -99,6 +99,23 @@ describe("native status-line payload", () => {
     expect(line).not.toContain("stale-model");
   });
 
+  test("joins the configured lines into the one row Freehand shows, and can keep only the first", () => {
+    const id = "20261220-101500-native1";
+    makeSession(id);
+    const settings = loadSettings().settings;
+    expect(settings.lines.filter((l) => l.length > 0).length).toBeGreaterThan(1);
+    expect(settings.display.nativeJoin).toBe(" · ");
+    const joined = renderNativeStatusLine(payload({ session: id }), settings, { width: 0 });
+    expect(joined).toContain(settings.display.nativeJoin);
+    expect(joined.split("\n").length).toBe(1);
+    const firstOnly = renderNativeStatusLine(payload({ session: id }), {
+      ...settings, display: { ...settings.display, nativeJoin: "" },
+    }, { width: 0 });
+    expect(firstOnly.length).toBeGreaterThan(0);
+    expect(firstOnly).not.toContain(settings.display.nativeJoin);
+    expect(joined.startsWith(firstOnly.split(" · ")[0]!)).toBe(true);
+  });
+
   test("shows one line, never a newline, and nothing when it cannot render", () => {
     const id = "20261220-101500-native1";
     makeSession(id);

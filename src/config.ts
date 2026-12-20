@@ -53,6 +53,7 @@ export const DEFAULT_DISPLAY: DisplayConfig = {
   cache: true,
   ui: true,
   uiMaxLines: 0,
+  nativeJoin: " · ",
 };
 
 export const DEFAULT_POWERLINE: PowerlineConfig = {
@@ -221,6 +222,7 @@ export function normalizeSettings(raw: unknown, source?: string): Settings {
       cache: d.cache === undefined ? DEFAULT_DISPLAY.cache : Boolean(d.cache),
       ui: d.ui === undefined ? DEFAULT_DISPLAY.ui : Boolean(d.ui),
       uiMaxLines: typeof d.uiMaxLines === "number" && d.uiMaxLines >= 0 ? d.uiMaxLines : DEFAULT_DISPLAY.uiMaxLines,
+      nativeJoin: typeof d.nativeJoin === "string" ? d.nativeJoin : DEFAULT_DISPLAY.nativeJoin,
     };
   }
   if (isObj(raw.installation)) out.installation = raw.installation;

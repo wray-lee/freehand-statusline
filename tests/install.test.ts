@@ -2,7 +2,7 @@ import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { installFreehandHook, uninstallFreehandHook, statusReport, isManagedHook, wrapperCommand, resolveMethod } from "../src/install.ts";
+import { installFreehandHook, uninstallFreehandHook, statusReport, isManagedHook, isManagedStatusLine, wrapperCommand, resolveMethod } from "../src/install.ts";
 import { loadSettings } from "../src/config.ts";
 
 let tmp: string;
@@ -43,7 +43,8 @@ describe("installer", () => {
       mcp_servers: { x: { command: "echo" } },
       hooks: { post_turn: ["~/.freehand/hooks/notify.sh"] },
     }));
-    const res = installFreehandHook({ method: "copy", config: path.join(process.env.XDG_CONFIG_HOME!, "freehand-statusline", "settings.json") });
+    const res = installFreehandHook({ method: "copy", mode: "hooks",
+      config: path.join(process.env.XDG_CONFIG_HOME!, "freehand-statusline", "settings.json") });
     expect(res.ok).toBe(true);
     const cfg = freehandConfig();
     expect(cfg.provider).toBe("openai-chat");
@@ -59,11 +60,30 @@ describe("installer", () => {
 
   test("is idempotent on reinstall", () => {
     const cfgPath = path.join(process.env.FREEHAND_HOME!, "config.json");
-    installFreehandHook({ method: "path" });
-    installFreehandHook({ method: "path" });
+    installFreehandHook({ method: "path", mode: "hooks" });
+    installFreehandHook({ method: "path", mode: "hooks" });
     const cfg = freehandConfig();
     for (const ev of ["on_session_start", "post_bash", "post_turn"]) {
       expect(cfg.hooks[ev].filter((e: any) => isManagedHook(e)).length).toBe(1);
+    }
+  });
+
+  test("auto wires whichever channel this machine's Freehand supports", () => {
+    const cfgPath = path.join(process.env.FREEHAND_HOME!, "config.json");
+    fs.writeFileSync(cfgPath, JSON.stringify({ model: "m", status_line: true }));
+    const res = installFreehandHook({ method: "path", mode: "auto" });
+    expect(res.ok).toBe(true);
+    const cfg = freehandConfig();
+    expect(cfg.model).toBe("m");
+    expect(cfg.status_line).toBe(true);
+    if (res.support.supported) {
+      expect(res.mode).toBe("native");
+      expect(isManagedStatusLine(cfg.footer_command)).toBe(true);
+      expect(cfg.hooks).toBeUndefined();
+    } else {
+      expect(res.mode).toBe("hooks");
+      expect(cfg.footer_command).toBeUndefined();
+      expect(Object.keys(cfg.hooks).sort()).toEqual(["on_session_start", "post_bash", "post_turn"]);
     }
   });
 
@@ -86,7 +106,7 @@ describe("installer", () => {
   test("uninstall removes only managed hooks", () => {
     const cfgPath = path.join(process.env.FREEHAND_HOME!, "config.json");
     fs.writeFileSync(cfgPath, JSON.stringify({ hooks: { post_bash: ["echo keep"] }, model: "m" }));
-    installFreehandHook({ method: "path" });
+    installFreehandHook({ method: "path", mode: "hooks" });
     const res = uninstallFreehandHook();
     expect(res.ok).toBe(true);
     const cfg = freehandConfig();
@@ -96,7 +116,7 @@ describe("installer", () => {
 
   test("status report reflects installation", () => {
     expect(statusReport().installed).toBe(false);
-    installFreehandHook({ method: "path" });
+    installFreehandHook({ method: "path", mode: "hooks" });
     const st = statusReport();
     expect(st.installed).toBe(true);
     expect(st.events.sort()).toEqual(["on_session_start", "post_bash", "post_turn"]);
@@ -124,7 +144,7 @@ describe("installer", () => {
   });
 
   test("events option limits hooks written", () => {
-    installFreehandHook({ method: "path", events: ["post_turn"] });
+    installFreehandHook({ method: "path", mode: "hooks", events: ["post_turn"] });
     const cfg = freehandConfig();
     expect(Object.keys(cfg.hooks)).toEqual(["post_turn"]);
   });

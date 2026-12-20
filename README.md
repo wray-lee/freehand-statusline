@@ -22,7 +22,9 @@ Freehand can show a line above its terminal footer (`status_line` / `footer_comm
 merged in #739). `freehand-statusline` is that command: it reads the JSON payload Freehand writes on
 stdin (`session`, `cwd`, `model`, `provider`, `effort`, `last_context_tokens`, `context_window`,
 `input_tokens`, `output_tokens`, `cost_usd`, `elapsed_s`, `status`), renders your widgets and prints
-one line — ANSI colors kept, clipped by Freehand to the terminal width.
+one line — ANSI colors kept, clipped by Freehand to the terminal width. Freehand shows one line, so
+the configured lines are joined onto it with `display.nativeJoin` (`" · "` by default); set it to
+`""` to keep only the first line.
 
 Freehand builds that predate #739 have no such command, only
 [hooks](https://github.com/freehand-ai/freehand): commands under `"hooks"` in `~/.freehand/config.json`

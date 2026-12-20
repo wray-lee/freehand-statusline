@@ -46,6 +46,11 @@ export interface DisplayConfig {
   ui: boolean;
   /** Maximum number of status lines shown in the Freehand footer (0 = all). */
   uiMaxLines: number;
+  /**
+   * Separator that joins the configured lines into the one line Freehand's status-line command
+   * shows. "" keeps only the first line.
+   */
+  nativeJoin: string;
 }
 
 export interface Settings {

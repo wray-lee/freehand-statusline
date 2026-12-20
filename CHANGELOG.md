@@ -11,6 +11,9 @@
   previous install wrote (they would draw a second row) and the old `tui.py` footer patch.
   `uninstall` removes the command too; `status` and `doctor` name the live channel and whether
   Freehand supports it. `freehand-statusline v0.1.0` is kept on the `v0.1.0` branch.
+- **Joining the lines for the native channel**: Freehand shows one status line, so the configured
+  lines are joined with `display.nativeJoin` (`" · "` by default; `""` keeps only the first line).
+  The hook and patched-footer channels still show every line.
 
 - **New default layout (emoji)**: the built-in default is now the emoji layout with ` │ `
   separators — `🤖 model │ 🧠 thinking-effort │ 🆔 session`,
